@@ -40,20 +40,23 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LocalAtm
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +65,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +77,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -102,6 +105,7 @@ import com.example.ui.theme.Slate800
 import com.example.ui.theme.Slate850
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
+import com.example.utils.CurrencyUtils
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -109,16 +113,16 @@ import java.util.Date
 import java.util.Locale
 
 enum class PaymentCategory(val label: String, val iconName: String) {
-    UPI_QR("UPI / QR", "qr"),
-    CARD("Cards", "card"),
+    UPI_QR("UPI / QR App", "qr"),
+    CARD("Cards (Debit/Credit)", "card"),
     NET_BANKING("NetBanking", "bank"),
     NEFT_IMPS("NEFT / RTGS", "transfer"),
-    CREDIT_COD("Pay Later / Cash", "cash")
+    CREDIT_COD("30-Day B2B Credit", "cash")
 }
 
 @Composable
 fun PaymentGatewayDialog(
-    title: String = "Secure Payment Gateway",
+    title: String = "Karmakar Secure Payment Gateway",
     itemSummary: String,
     subtotal: Double,
     taxAmount: Double,
@@ -160,9 +164,11 @@ fun PaymentGatewayDialog(
     var cardExpiry by remember { mutableStateOf("09/29") }
     var cardCvv by remember { mutableStateOf("884") }
     var cardHolder by remember { mutableStateOf(initialCustomerName.ifBlank { "ARKA SARKAR" }) }
+    var selectedCardType by remember { mutableStateOf("RuPay Corporate") }
 
     // NetBanking State
     var selectedBank by remember { mutableStateOf("State Bank of India (Corporate)") }
+    var netBankingUserId by remember { mutableStateOf("CORP-LNT-7821") }
 
     // Processing State
     var isProcessing by remember { mutableStateOf(false) }
@@ -175,7 +181,7 @@ fun PaymentGatewayDialog(
         Card(
             modifier = Modifier
                 .fillMaxWidth(0.96f)
-                .heightIn(max = 720.dp)
+                .heightIn(max = 730.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .border(1.dp, Slate700, RoundedCornerShape(20.dp)),
             colors = CardDefaults.cardColors(containerColor = Slate900)
@@ -221,7 +227,7 @@ fun PaymentGatewayDialog(
                                     letterSpacing = 0.8.sp
                                 )
                                 Text(
-                                    text = "• SECURE GATEWAY",
+                                    text = "• FULL PAYMENT GATEWAY",
                                     color = FactoryEmerald,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
@@ -230,7 +236,7 @@ fun PaymentGatewayDialog(
                             Text(
                                 text = title,
                                 color = Color.White,
-                                fontSize = 16.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Black
                             )
                         }
@@ -245,11 +251,11 @@ fun PaymentGatewayDialog(
                 }
 
                 if (isProcessing) {
-                    // Processing Screen
+                    // Animated Processing Screen
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(400.dp)
+                            .height(420.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Slate950)
                             .padding(24.dp),
@@ -262,19 +268,19 @@ fun PaymentGatewayDialog(
                             CircularProgressIndicator(
                                 color = FlameOrange,
                                 strokeWidth = 4.dp,
-                                modifier = Modifier.size(56.dp)
+                                modifier = Modifier.size(60.dp)
                             )
 
                             Text(
                                 text = processingStepText,
                                 color = Color.White,
-                                fontSize = 15.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
 
                             Text(
-                                text = "Amount: ₹ ${String.format(Locale.getDefault(), "%,.2f", grandTotal)}\nPlease do not press back or refresh.",
+                                text = "Grand Total Payable: ₹ ${String.format(Locale.getDefault(), "%,.2f", grandTotal)}\nPlease do not close or navigate away while payment is verifying.",
                                 color = Slate400,
                                 fontSize = 12.sp,
                                 textAlign = TextAlign.Center
@@ -284,11 +290,11 @@ fun PaymentGatewayDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Default.Lock, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.Lock, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(15.dp))
                                 Text(
-                                    text = "256-Bit SSL Encrypted & RBI / NPCI Compliant",
+                                    text = "256-Bit SSL Encrypted • RBI & NPCI Compliant Gateway",
                                     color = FactoryEmerald,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -302,7 +308,7 @@ fun PaymentGatewayDialog(
                             .fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Order Summary Header Box
+                        // Order Breakdown Header Box
                         item {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -320,7 +326,7 @@ fun PaymentGatewayDialog(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "Order Details",
+                                            text = "Procurement Items Summary",
                                             color = Slate400,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
@@ -347,9 +353,9 @@ fun PaymentGatewayDialog(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text("Subtotal: ₹ ${String.format(Locale.getDefault(), "%,.1f", subtotal)}", color = Slate400, fontSize = 11.sp)
+                                        Text("Taxable Subtotal: ₹ ${String.format(Locale.getDefault(), "%,.1f", subtotal)}", color = Slate400, fontSize = 11.sp)
                                         Text("GST (18%): ₹ ${String.format(Locale.getDefault(), "%,.1f", taxAmount)}", color = Slate400, fontSize = 11.sp)
-                                        Text("Freight: ₹ ${String.format(Locale.getDefault(), "%,.0f", freightAmount)}", color = Slate400, fontSize = 11.sp)
+                                        Text("Transit Freight: ₹ ${String.format(Locale.getDefault(), "%,.0f", freightAmount)}", color = Slate400, fontSize = 11.sp)
                                     }
 
                                     Row(
@@ -357,11 +363,11 @@ fun PaymentGatewayDialog(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Payable Grand Total:", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text("Grand Total Amount:", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         Text(
                                             text = "₹ ${String.format(Locale.getDefault(), "%,.2f", grandTotal)}",
                                             color = FactoryEmerald,
-                                            fontSize = 16.sp,
+                                            fontSize = 17.sp,
                                             fontWeight = FontWeight.Black
                                         )
                                     }
@@ -423,7 +429,7 @@ fun PaymentGatewayDialog(
                                     OutlinedTextField(
                                         value = customerEmail,
                                         onValueChange = { customerEmail = it },
-                                        label = { Text("Email (for Instant PDF Invoice)", fontSize = 11.sp) },
+                                        label = { Text("Email (for PDF Tax Invoice)", fontSize = 11.sp) },
                                         modifier = Modifier.weight(1.3f),
                                         leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(16.dp)) },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -459,7 +465,7 @@ fun PaymentGatewayDialog(
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = "SELECT PAYMENT MODE",
+                                    text = "SELECT FULL PAYMENT MODE",
                                     color = FlameOrange,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
@@ -523,13 +529,13 @@ fun PaymentGatewayDialog(
                                             ) {
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
-                                                        text = "Scan UPI QR Code",
+                                                        text = "UPI & Dynamic Instant QR Code",
                                                         color = Color.White,
                                                         fontSize = 13.sp,
                                                         fontWeight = FontWeight.Bold
                                                     )
                                                     Text(
-                                                        text = "Use GPay, PhonePe, Paytm or BHIM",
+                                                        text = "Instant 1-Click Pay with Google Pay, PhonePe, Paytm or BHIM",
                                                         color = Slate400,
                                                         fontSize = 11.sp
                                                     )
@@ -557,13 +563,13 @@ fun PaymentGatewayDialog(
                                                 // Dynamic QR Simulation
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(85.dp)
+                                                        .size(88.dp)
                                                         .clip(RoundedCornerShape(8.dp))
                                                         .background(Color.White)
                                                         .padding(6.dp),
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    Canvas(modifier = Modifier.size(72.dp)) {
+                                                    Canvas(modifier = Modifier.size(76.dp)) {
                                                         val step = size.width / 9f
                                                         // Corners
                                                         drawRect(Color.Black, Offset(0f, 0f), Size(step * 3, step * 3))
@@ -583,12 +589,12 @@ fun PaymentGatewayDialog(
                                             }
 
                                             // Quick 1-click apps
-                                            Text("QUICK PAY WITH APP:", color = Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text("QUICK PAY WITH INSTANT UPI APP:", color = Slate400, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                listOf("GPay", "PhonePe", "Paytm", "BHIM").forEach { app ->
+                                                listOf("GPay", "PhonePe", "Paytm", "BHIM", "Cred").forEach { app ->
                                                     val isSelected = selectedUpiApp.contains(app)
                                                     Box(
                                                         modifier = Modifier
@@ -608,7 +614,7 @@ fun PaymentGatewayDialog(
                                             OutlinedTextField(
                                                 value = upiUtrRef,
                                                 onValueChange = { upiUtrRef = it },
-                                                label = { Text("Bank UTR / Reference Ref No.", fontSize = 11.sp) },
+                                                label = { Text("Bank UTR / UPI Reference No.", fontSize = 11.sp) },
                                                 modifier = Modifier.fillMaxWidth(),
                                                 colors = OutlinedTextFieldDefaults.colors(
                                                     focusedBorderColor = PrecisionCyan,
@@ -622,17 +628,38 @@ fun PaymentGatewayDialog(
                                         }
 
                                         PaymentCategory.CARD -> {
-                                            Text(
-                                                text = "Credit / Debit / Corporate RuPay Card",
-                                                color = Color.White,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Credit / Debit / Corporate RuPay Card",
+                                                    color = Color.White,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+
+                                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    listOf("RuPay", "Visa", "Mastercard").forEach { net ->
+                                                        Text(
+                                                            text = net,
+                                                            color = if (selectedCardType.contains(net)) FlameOrange else Slate400,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(Slate900)
+                                                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
 
                                             OutlinedTextField(
                                                 value = cardNumber,
                                                 onValueChange = { cardNumber = it },
-                                                label = { Text("Card Number", fontSize = 11.sp) },
+                                                label = { Text("Card Number (16 Digits)", fontSize = 11.sp) },
                                                 modifier = Modifier.fillMaxWidth(),
                                                 leadingIcon = { Icon(Icons.Default.CreditCard, contentDescription = null, tint = FlameOrange) },
                                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -685,7 +712,7 @@ fun PaymentGatewayDialog(
                                             OutlinedTextField(
                                                 value = cardHolder,
                                                 onValueChange = { cardHolder = it },
-                                                label = { Text("Cardholder Name", fontSize = 11.sp) },
+                                                label = { Text("Cardholder Name (as on card)", fontSize = 11.sp) },
                                                 modifier = Modifier.fillMaxWidth(),
                                                 colors = OutlinedTextFieldDefaults.colors(
                                                     focusedBorderColor = FlameOrange,
@@ -700,7 +727,7 @@ fun PaymentGatewayDialog(
 
                                         PaymentCategory.NET_BANKING -> {
                                             Text(
-                                                text = "Select Corporate / Retail NetBanking Bank",
+                                                text = "Corporate & Retail NetBanking Gateway",
                                                 color = Color.White,
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold
@@ -712,7 +739,8 @@ fun PaymentGatewayDialog(
                                                 "ICICI Bank Direct",
                                                 "Axis Bank Corporate",
                                                 "Punjab National Bank",
-                                                "Bank of Baroda"
+                                                "Bank of Baroda",
+                                                "Kotak Mahindra Bank"
                                             )
 
                                             banks.forEach { bank ->
@@ -734,6 +762,21 @@ fun PaymentGatewayDialog(
                                                     Text(bank, color = if (isBankSel) Color.White else Slate400, fontSize = 12.sp)
                                                 }
                                             }
+
+                                            OutlinedTextField(
+                                                value = netBankingUserId,
+                                                onValueChange = { netBankingUserId = it },
+                                                label = { Text("NetBanking User / Customer ID", fontSize = 11.sp) },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = FlameOrange,
+                                                    unfocusedBorderColor = Slate800,
+                                                    focusedTextColor = Color.White,
+                                                    unfocusedTextColor = Color.White
+                                                ),
+                                                shape = RoundedCornerShape(8.dp),
+                                                singleLine = true
+                                            )
                                         }
 
                                         PaymentCategory.NEFT_IMPS -> {
@@ -776,14 +819,14 @@ fun PaymentGatewayDialog(
 
                                         PaymentCategory.CREDIT_COD -> {
                                             Text(
-                                                text = "Spot Cash on Delivery / 30-Day B2B Credit",
+                                                text = "30-Day Industrial B2B Credit Ledger",
                                                 color = Color.White,
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
 
                                             Text(
-                                                text = "Official invoice will be generated immediately. Physical payment or 30-day corporate credit ledger settlement will be recorded against Customer GSTIN #$customerGstin.",
+                                                text = "An official Tax Invoice with 30-day payment term will be generated immediately. Authorized billing ledger settlement will be recorded against Customer GSTIN #$customerGstin.",
                                                 color = Slate400,
                                                 fontSize = 11.5.sp,
                                                 lineHeight = 16.sp
@@ -817,7 +860,7 @@ fun PaymentGatewayDialog(
                                 }
                                 isProcessing = true
                                 coroutineScope.launch {
-                                    processingStepText = "Connecting to ${selectedTab.label} Payment Gateway..."
+                                    processingStepText = "Connecting to ${selectedTab.label} Gateway Switch..."
                                     delay(600)
                                     processingStepText = "Authorizing ₹ ${String.format(Locale.getDefault(), "%,.0f", grandTotal)} with Banking Switch..."
                                     delay(700)
@@ -830,7 +873,7 @@ fun PaymentGatewayDialog(
                                         PaymentCategory.CARD -> "Card (Ending ${cardNumber.takeLast(4)})"
                                         PaymentCategory.NET_BANKING -> "NetBanking ($selectedBank)"
                                         PaymentCategory.NEFT_IMPS -> "NEFT/RTGS Transfer"
-                                        PaymentCategory.CREDIT_COD -> "30-Day B2B Credit / Cash"
+                                        PaymentCategory.CREDIT_COD -> "30-Day B2B Credit"
                                     }
 
                                     onPaymentConfirmed(
@@ -871,17 +914,26 @@ fun PaymentGatewayDialog(
     }
 }
 
+/**
+ * High-Polish In-App GST Tax Invoice Viewer Dialog:
+ * Shows the full formatted tax invoice with plant details, HSN 3917 tax breakdown,
+ * customer data, payment receipt, and clear actions to decide whether to download PDF or send via Email.
+ */
 @Composable
-fun PaymentSuccessInvoiceDialog(
+fun CustomerTaxInvoiceViewerDialog(
     invoice: SalesInvoice,
     onDismiss: () -> Unit,
     onDownloadPdf: (SalesInvoice) -> Unit,
     onSendEmail: (SalesInvoice, String) -> Unit,
-    onViewInvoices: () -> Unit
+    onTrackDelivery: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     var emailInput by remember { mutableStateOf("sarkararka8@gmail.com") }
     var emailSentSuccess by remember { mutableStateOf(false) }
+    val formattedDate = remember(invoice.timestamp) {
+        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(invoice.timestamp))
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -889,7 +941,8 @@ fun PaymentSuccessInvoiceDialog(
     ) {
         Card(
             modifier = Modifier
-                .fillMaxWidth(0.94f)
+                .fillMaxWidth(0.96f)
+                .heightIn(max = 730.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .border(1.dp, FactoryEmerald.copy(alpha = 0.5f), RoundedCornerShape(20.dp)),
             colors = CardDefaults.cardColors(containerColor = Slate900)
@@ -897,110 +950,259 @@ fun PaymentSuccessInvoiceDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Success Badge
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(FactoryEmerald.copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = FactoryEmerald,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Payment & Sale Successful!",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                    Text(
-                        text = "Official GST Tax Invoice Generated",
-                        color = FactoryEmerald,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                // Invoice Overview Box
-                Card(
+                // Top Header with Close
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Slate950),
-                    shape = RoundedCornerShape(12.dp),
-                    border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(Slate800))
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(FactoryEmerald.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text("Invoice Number:", color = Slate400, fontSize = 11.5.sp)
-                            Text(invoice.invoiceNumber, color = PrecisionCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Billed To:", color = Slate400, fontSize = 11.5.sp)
-                            Text(invoice.customerName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Payment Mode:", color = Slate400, fontSize = 11.5.sp)
-                            Text(invoice.paymentMode, color = Slate400, fontSize = 11.sp)
-                        }
-
-                        HorizontalDivider(color = Slate800, modifier = Modifier.padding(vertical = 4.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Grand Total Paid (Incl. 18% GST):", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                "₹ ${String.format(Locale.getDefault(), "%,.2f", invoice.grandTotal)}",
-                                color = FactoryEmerald,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Black
+                            Icon(
+                                Icons.Default.Receipt,
+                                contentDescription = null,
+                                tint = FactoryEmerald,
+                                modifier = Modifier.size(20.dp)
                             )
+                        }
+
+                        Column {
+                            Text(
+                                text = "TAX INVOICE PREVIEW",
+                                color = FlameOrange,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp
+                            )
+                            Text(
+                                text = invoice.invoiceNumber,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Slate400)
+                    }
+                }
+
+                // Scrollable Invoice Content
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Slate950)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // Enterprise Supplier Header
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Slate900)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "KARMAKAR ENTERPRISE",
+                                    color = IndianSaffron,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.6.sp
+                                )
+                                Text(
+                                    text = "ORIGINAL FOR RECIPIENT",
+                                    color = FactoryEmerald,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = "High Precision Industrial Polymer Pipe Manufacturers",
+                                color = Slate400,
+                                fontSize = 10.5.sp
+                            )
+                            Text(
+                                text = "Main Plant: NH-6 Kharagpur Industrial Zone, Paschim Medinipur, WB - 721301",
+                                color = Slate400,
+                                fontSize = 10.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("GSTIN: 19AABCK9902J1ZX", color = PrecisionCyan, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text("•", color = Slate700)
+                                Text("HSN: 3917", color = PrecisionCyan, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text("•", color = Slate700)
+                                Text("ISO 9001:2015", color = FactoryEmerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    // Invoice Metadata & Customer Bill-To
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Left: Customer details
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Slate900)
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text("BILLED TO / SHIP TO:", color = FlameOrange, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                Text(invoice.customerName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                if (invoice.customerGstin.isNotBlank()) {
+                                    Text("GSTIN: ${invoice.customerGstin}", color = PrecisionCyan, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                Text("Site: ${invoice.billingAddress}", color = Slate400, fontSize = 10.sp, maxLines = 2)
+                            }
+
+                            // Right: Order Metadata
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Slate900)
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text("INVOICE METADATA:", color = FlameOrange, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                Text("Date: $formattedDate", color = Slate400, fontSize = 10.sp)
+                                Text("Order Ref: ${invoice.orderId}", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                Text("Payment: ${invoice.paymentMode}", color = FactoryEmerald, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Issuing Branch: ${invoice.branchName}", color = Slate400, fontSize = 10.sp)
+                            }
+                        }
+                    }
+
+                    // Items Description Box
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Slate900)
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("ITEMIZED SUPPLY PARTICULARS (HSN 3917):", color = Slate400, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = invoice.itemsJson,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+
+                    // Complete GST Tax Ledger Table
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Slate900)
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            TaxLedgerRow("Taxable Subtotal Value", CurrencyUtils.formatInr(invoice.subtotal))
+                            TaxLedgerRow("Central GST (CGST @ 9%)", CurrencyUtils.formatInr(invoice.cgstAmount), PrecisionCyan)
+                            TaxLedgerRow("State GST (SGST @ 9%)", CurrencyUtils.formatInr(invoice.sgstAmount), PrecisionCyan)
+                            if (invoice.freightAmount > 0) {
+                                TaxLedgerRow("Commercial Heavy Flatbed Freight", CurrencyUtils.formatInr(invoice.freightAmount))
+                            }
+                            HorizontalDivider(color = Slate800, thickness = 1.dp, modifier = Modifier.padding(vertical = 2.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Grand Total Payable (INR):", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                                Text(
+                                    CurrencyUtils.formatInr(invoice.grandTotal),
+                                    color = FactoryEmerald,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                        }
+                    }
+
+                    // Digital Verification Code & Authenticity Stamp
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Slate900)
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.QrCode2, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(28.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Digitally Verified by Karmakar GST Server Engine",
+                                    color = Color.White,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Auth Hash: ${invoice.qrVerificationCode} • Issued by: ${invoice.issuedBy}",
+                                    color = Slate400,
+                                    fontSize = 9.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
                         }
                     }
                 }
 
-                // Email Section Box
+                // Decision Section: Download PDF or Send via Email
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(Slate950)
-                        .padding(12.dp),
+                        .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "DISPATCH INVOICE VIA EMAIL:",
-                        color = Slate400,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold
+                        text = "CUSTOMER DECISION: DOWNLOAD OR EMAIL INVOICE",
+                        color = FlameOrange,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp
                     )
 
+                    // Email input and send button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1009,9 +1211,9 @@ fun PaymentSuccessInvoiceDialog(
                         OutlinedTextField(
                             value = emailInput,
                             onValueChange = { emailInput = it },
-                            placeholder = { Text("Customer email...", fontSize = 11.sp) },
+                            placeholder = { Text("Enter client email address...", fontSize = 11.sp) },
                             modifier = Modifier.weight(1f),
-                            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(14.dp)) },
+                            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(15.dp)) },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = PrecisionCyan,
                                 unfocusedBorderColor = Slate800,
@@ -1025,87 +1227,134 @@ fun PaymentSuccessInvoiceDialog(
                         Button(
                             onClick = {
                                 if (emailInput.isNotBlank()) {
-                                    onSendEmail(invoice, emailInput)
+                                    onSendEmail(invoice, emailInput.trim())
                                     emailSentSuccess = true
-                                    Toast.makeText(context, "Invoice dispatched to $emailInput", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Tax invoice emailed to $emailInput", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrecisionCyan),
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.testTag("send_invoice_email_btn")
+                            modifier = Modifier.testTag("email_invoice_decision_btn")
                         ) {
-                            Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.Send, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Send", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Text("Send Email", color = Color.Black, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
                     if (emailSentSuccess) {
                         Text(
-                            text = "✓ Tax invoice PDF sent to $emailInput",
+                            text = "✓ Tax invoice PDF dispatched to $emailInput",
                             color = FactoryEmerald,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                }
 
-                // Primary PDF Download and Navigation Buttons
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // PDF Download Button
+                    // Primary Download PDF Button
                     Button(
                         onClick = { onDownloadPdf(invoice) },
                         colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
-                            .testTag("download_invoice_pdf_btn")
+                            .height(44.dp)
+                            .testTag("download_invoice_decision_btn")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                             Text(
-                                "Download & Open PDF Invoice",
+                                text = "Download & Open PDF Tax Invoice",
+                                color = Color.White,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Black
                             )
                         }
                     }
 
+                    // Secondary action buttons
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = onDismiss,
+                            onClick = {
+                                val shareText = "Karmakar Enterprise GST Tax Invoice #${invoice.invoiceNumber}\nCustomer: ${invoice.customerName}\nGrand Total: ₹ ${String.format(Locale.getDefault(), "%,.2f", invoice.grandTotal)}\nDate: $formattedDate\nAuth Code: ${invoice.qrVerificationCode}"
+                                clipboardManager.setText(AnnotatedString(shareText))
+                                Toast.makeText(context, "Invoice summary copied to clipboard!", Toast.LENGTH_SHORT).show()
+                            },
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Slate400),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("New Sale", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Copy Info", fontSize = 11.sp)
                         }
 
-                        Button(
-                            onClick = {
-                                onDismiss()
-                                onViewInvoices()
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Slate800),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("View Invoices", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        if (onTrackDelivery != null) {
+                            Button(
+                                onClick = {
+                                    onDismiss()
+                                    onTrackDelivery()
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.LocalShipping, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Track Delivery", fontSize = 11.sp, color = Color.White)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onDismiss,
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Slate400),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Done", fontSize = 11.sp)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Backward compatibility alias for PaymentSuccessInvoiceDialog to map to CustomerTaxInvoiceViewerDialog
+ */
+@Composable
+fun PaymentSuccessInvoiceDialog(
+    invoice: SalesInvoice,
+    onDismiss: () -> Unit,
+    onDownloadPdf: (SalesInvoice) -> Unit,
+    onSendEmail: (SalesInvoice, String) -> Unit,
+    onViewInvoices: () -> Unit
+) {
+    CustomerTaxInvoiceViewerDialog(
+        invoice = invoice,
+        onDismiss = onDismiss,
+        onDownloadPdf = onDownloadPdf,
+        onSendEmail = onSendEmail,
+        onTrackDelivery = onViewInvoices
+    )
+}
+
+@Composable
+fun TaxLedgerRow(label: String, value: String, valueColor: Color = Color.White) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, color = Slate400, fontSize = 11.sp)
+        Text(text = value, color = valueColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }

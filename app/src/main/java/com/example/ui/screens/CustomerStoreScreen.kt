@@ -23,11 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -41,6 +45,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -57,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,8 +73,10 @@ import com.example.data.model.CartItem
 import com.example.data.model.CustomerOrder
 import com.example.data.model.PipeProduct
 import com.example.data.model.SalesInvoice
+import com.example.ui.components.CustomerTaxInvoiceViewerDialog
 import com.example.ui.components.PaymentGatewayDialog
-import com.example.ui.components.PaymentSuccessInvoiceDialog
+import com.example.ui.components.StatusBadge
+import com.example.ui.components.TaxLedgerRow
 import com.example.ui.theme.FactoryEmerald
 import com.example.ui.theme.FlameOrange
 import com.example.ui.theme.PrecisionCyan
@@ -76,7 +87,13 @@ import com.example.ui.theme.Slate850
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
 import com.example.ui.viewmodel.KarmakarViewModel
+import com.example.utils.CurrencyUtils
 import java.util.Locale
+
+enum class ClientPageTab(val label: String, val icon: String) {
+    STORE("Pipe Catalog & Buy Now", "store"),
+    INVOICES("Invoices & Billing History", "receipt")
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,9 +103,11 @@ fun CustomerStoreScreen(
 ) {
     val context = LocalContext.current
     val products by viewModel.products.collectAsState()
+    val invoices by viewModel.invoices.collectAsState()
     val cart by viewModel.customerCart.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
 
+    var activeClientTab by remember { mutableStateOf(ClientPageTab.STORE) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     var showCartSheet by remember { mutableStateOf(false) }
@@ -99,7 +118,7 @@ fun CustomerStoreScreen(
     var directBuyLength by remember { mutableDoubleStateOf(6.0) }
 
     var showCartPaymentModal by remember { mutableStateOf(false) }
-    var completedInvoiceForDialog by remember { mutableStateOf<SalesInvoice?>(null) }
+    var selectedInvoiceForViewDialog by remember { mutableStateOf<SalesInvoice?>(null) }
 
     val categories = listOf("All", "CPVC Plumbing", "HDPE Industrial", "UPVC SWR", "PPR Industrial", "Corrugated Drainage")
     val filteredProducts = products.filter {
@@ -107,150 +126,313 @@ fun CustomerStoreScreen(
                 (searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true) || it.sku.contains(searchQuery, ignoreCase = true))
     }
 
+    val filteredInvoices = invoices.filter {
+        searchQuery.isBlank() ||
+                it.invoiceNumber.contains(searchQuery, ignoreCase = true) ||
+                it.customerName.contains(searchQuery, ignoreCase = true) ||
+                it.orderId.contains(searchQuery, ignoreCase = true)
+    }
+
     val totalCartItemsCount = cart.sumOf { it.quantityPieces }
     val cartSubtotal = cart.sumOf { it.itemTotal }
     val taxGst = cartSubtotal * 0.18 // 18% GST for HSN 3917
-    val freight = if (cart.isNotEmpty()) 6500.0 else 0.0 // Heavy commercial truck trailer transit
+    val freight = if (cart.isNotEmpty()) 6500.0 else 0.0
     val cartGrandTotal = if (cart.isNotEmpty()) cartSubtotal + taxGst + freight else 0.0
 
-    Scaffold(
-        containerColor = Slate950,
-        bottomBar = {
-            if (cart.isNotEmpty()) {
-                Box(
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Slate950)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Client Page Segmented Switch
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Slate900)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                TabRow(
+                    selectedTabIndex = activeClientTab.ordinal,
+                    containerColor = Slate950,
+                    contentColor = FlameOrange,
+                    indicator = { tabPositions ->
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(tabPositions[activeClientTab.ordinal]),
+                            color = FlameOrange,
+                            height = 3.dp
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Slate900)
-                        .border(1.dp, Slate800)
-                        .padding(14.dp)
+                        .clip(RoundedCornerShape(10.dp))
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    ClientPageTab.values().forEach { tab ->
+                        val isSelected = activeClientTab == tab
+                        Tab(
+                            selected = isSelected,
+                            onClick = { activeClientTab = tab },
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (tab == ClientPageTab.STORE) {
+                                        Icon(
+                                            Icons.Default.ShoppingBag,
+                                            contentDescription = null,
+                                            tint = if (isSelected) FlameOrange else Slate400,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Default.Receipt,
+                                            contentDescription = null,
+                                            tint = if (isSelected) FlameOrange else Slate400,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = tab.label,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) Color.White else Slate400
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Tab Content
+            when (activeClientTab) {
+                ClientPageTab.STORE -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = if (cart.isNotEmpty()) 12.dp else 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column {
-                            Text(
-                                text = "$totalCartItemsCount Pipes in Cart",
-                                color = Slate400,
-                                fontSize = 11.5.sp
-                            )
-                            Text(
-                                text = "₹ ${String.format(Locale.getDefault(), "%,.0f", cartGrandTotal)}",
-                                color = FactoryEmerald,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Black
+                        // Header
+                        item {
+                            Column {
+                                Text(
+                                    text = "DIRECT FACTORY PROCUREMENT",
+                                    color = FlameOrange,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Text(
+                                    text = "Industrial Pipe Store & Buy Now",
+                                    color = Color.White,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Text(
+                                    text = "Full Payment Gateway (UPI, Card, NetBanking) with Instant GST Invoice Viewer",
+                                    color = Slate400,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+
+                        // Search Bar
+                        item {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Search specifications (e.g. 200mm HDPE, CPVC Schedule 80)...", color = Slate400, fontSize = 12.5.sp) },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FlameOrange) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = FlameOrange,
+                                    unfocusedBorderColor = Slate800,
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                singleLine = true
                             )
                         }
 
-                        Button(
-                            onClick = { showCartSheet = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.testTag("view_cart_btn")
+                        // Categories
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(categories) { cat ->
+                                    val isSel = selectedCategory == cat
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(if (isSel) FlameOrange else Slate900)
+                                            .border(1.dp, if (isSel) FlameOrange else Slate800, RoundedCornerShape(20.dp))
+                                        .clickable { selectedCategory = cat }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = cat,
+                                            color = if (isSel) Color.White else Slate400,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Product Cards with Buy Now & Add to Cart
+                        items(filteredProducts) { product ->
+                            StoreProductCard(
+                                product = product,
+                                onAddToCart = { qty, len ->
+                                    viewModel.addToCustomerCart(product, qty, len)
+                                    Toast.makeText(context, "Added $qty pcs to cart", Toast.LENGTH_SHORT).show()
+                                },
+                                onBuyNow = { qty, len ->
+                                    directBuyProduct = product
+                                    directBuyQuantity = qty
+                                    directBuyLength = len
+                                }
+                            )
+                        }
+                    }
+
+                    // Seamless Sticky Bottom Cart Option Bar directly above Foot Bar (No Gap)
+                    if (cart.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Slate900)
+                                .border(1.dp, Slate800)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.ShoppingCart, contentDescription = null)
-                                Text("Review & Checkout", fontWeight = FontWeight.Bold)
+                                Column {
+                                    Text(
+                                        text = "$totalCartItemsCount Pipes in Cart",
+                                        color = Slate400,
+                                        fontSize = 11.5.sp
+                                    )
+                                    Text(
+                                        text = "₹ ${String.format(Locale.getDefault(), "%,.0f", cartGrandTotal)}",
+                                        color = FactoryEmerald,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+
+                                Button(
+                                    onClick = { showCartSheet = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.testTag("view_cart_btn")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(Icons.Default.ShoppingCart, contentDescription = null)
+                                        Text("Review & Pay Full", fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 90.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Header
-            item {
-                Column {
-                    Text(
-                        text = "DIRECT FACTORY PROCUREMENT",
-                        color = FlameOrange,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp
-                    )
-                    Text(
-                        text = "Industrial Pipe Store & Buy Now",
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                    Text(
-                        text = "Instant 1-Click Buy Now with UPI/Cards/NetBanking & Automated PDF Invoice",
-                        color = Slate400,
-                        fontSize = 12.sp
-                    )
-                }
-            }
 
-            // Search Bar
-            item {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search pipe specifications (e.g. 200mm HDPE, PN 16)...", color = Slate400, fontSize = 12.5.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FlameOrange) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate800,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    singleLine = true
-                )
-            }
+                ClientPageTab.INVOICES -> {
+                    // Invoice Section for Client
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            Column {
+                                Text(
+                                    text = "CLIENT BILLING & GST INVOICES",
+                                    color = FlameOrange,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                                Text(
+                                    text = "View Tax Invoices, Download & Email",
+                                    color = Color.White,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Text(
+                                    text = "Inspect GST tax invoices, review HSN 3917 tax breakdown, and decide to download PDF or dispatch to email.",
+                                    color = Slate400,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
 
-            // Categories
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(categories) { cat ->
-                        val isSel = selectedCategory == cat
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (isSel) FlameOrange else Slate900)
-                                .border(1.dp, if (isSel) FlameOrange else Slate800, RoundedCornerShape(20.dp))
-                                .clickable { selectedCategory = cat }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = cat,
-                                color = if (isSel) Color.White else Slate400,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                        // Search Bar
+                        item {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Search by Invoice # or Order ID...", color = Slate400, fontSize = 12.5.sp) },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FlameOrange) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = FlameOrange,
+                                    unfocusedBorderColor = Slate800,
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                singleLine = true
                             )
+                        }
+
+                        if (filteredInvoices.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Slate900)
+                                        .padding(32.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(Icons.Default.Receipt, contentDescription = null, tint = Slate400, modifier = Modifier.size(40.dp))
+                                        Text("No Invoices Found", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        Text("Complete a purchase from the Store to generate your verified GST Tax Invoice.", color = Slate400, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        } else {
+                            items(filteredInvoices) { inv ->
+                                ClientInvoiceCard(
+                                    invoice = inv,
+                                    onViewInvoice = { selectedInvoiceForViewDialog = inv },
+                                    onDownloadPdf = { viewModel.exportInvoice(context, inv) },
+                                    onSendEmail = { email -> viewModel.emailInvoiceToCustomer(context, inv, email) }
+                                )
+                            }
                         }
                     }
                 }
-            }
-
-            // Product Cards with Buy Now & Add to Cart
-            items(filteredProducts) { product ->
-                StoreProductCard(
-                    product = product,
-                    onAddToCart = { qty, len ->
-                        viewModel.addToCustomerCart(product, qty, len)
-                        Toast.makeText(context, "Added $qty pcs to cart", Toast.LENGTH_SHORT).show()
-                    },
-                    onBuyNow = { qty, len ->
-                        directBuyProduct = product
-                        directBuyQuantity = qty
-                        directBuyLength = len
-                    }
-                )
             }
         }
     }
@@ -369,7 +551,7 @@ fun CustomerStoreScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(Icons.Default.Lock, contentDescription = null, tint = Color.Black)
-                        Text("Proceed to Secure Payment Gateway", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        Text("Proceed to Full Payment Gateway (UPI/Card/Bank)", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
             }
@@ -410,7 +592,7 @@ fun CustomerStoreScreen(
                     transactionRef = txnRef
                 ) { inv ->
                     directBuyProduct = null
-                    completedInvoiceForDialog = inv
+                    selectedInvoiceForViewDialog = inv
                 }
             }
         )
@@ -460,28 +642,138 @@ fun CustomerStoreScreen(
                         issuedBy = "E-Commerce Gateway - Karmakar Enterprise",
                         qrVerificationCode = "KE-ONLINE-VERIFIED-GST"
                     )
-                    completedInvoiceForDialog = generatedInv
+                    selectedInvoiceForViewDialog = generatedInv
                     onOrderPlaced(createdOrder)
                 }
             }
         )
     }
 
-    // Success Invoice Dialog with PDF & Email
-    completedInvoiceForDialog?.let { invoice ->
-        PaymentSuccessInvoiceDialog(
+    // Comprehensive Interactive Tax Invoice Viewer Dialog
+    selectedInvoiceForViewDialog?.let { invoice ->
+        CustomerTaxInvoiceViewerDialog(
             invoice = invoice,
-            onDismiss = { completedInvoiceForDialog = null },
+            onDismiss = { selectedInvoiceForViewDialog = null },
             onDownloadPdf = { inv ->
                 viewModel.exportInvoice(context, inv)
             },
             onSendEmail = { inv, email ->
                 viewModel.emailInvoiceToCustomer(context, inv, email)
             },
-            onViewInvoices = {
-                completedInvoiceForDialog = null
+            onTrackDelivery = {
+                selectedInvoiceForViewDialog = null
+                activeClientTab = ClientPageTab.INVOICES
             }
         )
+    }
+}
+
+@Composable
+fun ClientInvoiceCard(
+    invoice: SalesInvoice,
+    onViewInvoice: () -> Unit,
+    onDownloadPdf: () -> Unit,
+    onSendEmail: (String) -> Unit
+) {
+    val context = LocalContext.current
+    var showEmailModal by remember { mutableStateOf(false) }
+    var emailInput by remember { mutableStateOf("sarkararka8@gmail.com") }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onViewInvoice() },
+        colors = CardDefaults.cardColors(containerColor = Slate900),
+        shape = RoundedCornerShape(14.dp),
+        border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(Slate800))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(FactoryEmerald.copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Receipt, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(20.dp))
+                    }
+                    Column {
+                        Text(
+                            text = invoice.invoiceNumber,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text("Order Ref: ${invoice.orderId}", color = Slate400, fontSize = 10.5.sp)
+                    }
+                }
+
+                StatusBadge(status = "PAID_VERIFIED")
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(invoice.itemsJson, color = Color.White, fontSize = 11.5.sp, maxLines = 2)
+                Text("Payment: ${invoice.paymentMode}", color = Slate400, fontSize = 10.5.sp)
+            }
+
+            HorizontalDivider(color = Slate800, thickness = 1.dp)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Total (18% GST Inc.)", color = Slate400, fontSize = 10.sp)
+                    Text(
+                        CurrencyUtils.formatInr(invoice.grandTotal),
+                        color = FactoryEmerald,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // View Invoice Button
+                    OutlinedButton(
+                        onClick = onViewInvoice,
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrecisionCyan),
+                        border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(PrecisionCyan))
+                    ) {
+                        Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("View Invoice", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    // Download PDF Button
+                    Button(
+                        onClick = onDownloadPdf,
+                        colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("PDF", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
     }
 }
 

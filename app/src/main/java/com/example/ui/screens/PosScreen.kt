@@ -136,7 +136,7 @@ fun PosScreen(
                     .weight(1.35f)
                     .fillMaxSize()
                     .padding(horizontal = 14.dp),
-                contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp),
+                contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
