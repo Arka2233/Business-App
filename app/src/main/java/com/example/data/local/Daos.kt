@@ -33,8 +33,8 @@ interface ProductDao {
     @Query("UPDATE products SET pricePerMeter = :newPrice WHERE id = :id")
     suspend fun updateProductPrice(id: String, newPrice: Double)
 
-    @Query("UPDATE products SET stockKharagpurMain = :kharagpur, stockKolkataHub = :kolkata, stockDurgapurWarehouse = :durgapur, stockSiliguriDepot = :siliguri WHERE id = :id")
-    suspend fun updateProductStock(id: String, kharagpur: Int, kolkata: Int, durgapur: Int, siliguri: Int)
+    @Query("UPDATE products SET stockKharagpurMain = :kharagpur, stockKolkataHub = :kolkata, stockBasirhatHub = :basirhat, stockDurgapurWarehouse = :durgapur, stockSiliguriDepot = :siliguri WHERE id = :id")
+    suspend fun updateProductStock(id: String, kharagpur: Int, kolkata: Int, basirhat: Int, durgapur: Int, siliguri: Int)
 
     @Query("DELETE FROM products WHERE id = :id")
     suspend fun deleteProduct(id: String)
@@ -102,10 +102,10 @@ interface InvoiceDao {
 
 @Dao
 interface SalarySlipDao {
-    @Query("SELECT * FROM salary_slips ORDER BY monthYear DESC")
+    @Query("SELECT * FROM salary_slips ORDER BY paymentDate DESC, slipId DESC")
     fun getAllSalarySlips(): Flow<List<SalarySlip>>
 
-    @Query("SELECT * FROM salary_slips WHERE employeeId = :employeeId ORDER BY monthYear DESC")
+    @Query("SELECT * FROM salary_slips WHERE employeeId = :employeeId ORDER BY paymentDate DESC")
     fun getSalarySlipsForEmployee(employeeId: String): Flow<List<SalarySlip>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -113,6 +113,12 @@ interface SalarySlipDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSalarySlip(slip: SalarySlip)
+
+    @Query("UPDATE salary_slips SET slipStatus = :status, paymentUtr = :utr WHERE slipId = :slipId")
+    suspend fun updateSalarySlipStatus(slipId: String, status: String, utr: String)
+
+    @Query("DELETE FROM salary_slips WHERE slipId = :slipId")
+    suspend fun deleteSalarySlip(slipId: String)
 }
 
 @Dao

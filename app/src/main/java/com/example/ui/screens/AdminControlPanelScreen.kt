@@ -24,34 +24,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AddAlert
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Payment
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PriceChange
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WarningAmber
@@ -98,10 +95,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.AuditLogEntry
+import com.example.data.model.CrossHubTransactionRecord
 import com.example.data.model.EnterpriseBankingDetails
+import com.example.data.model.FutureBankAccount
 import com.example.data.model.PipeProduct
+import com.example.data.model.SalarySlip
 import com.example.data.model.SupplyAlert
-import com.example.ui.components.KarmakarBrandHeader
+import com.example.data.model.availableDemoUsers
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.DangerCrimson
 import com.example.ui.theme.FactoryEmerald
@@ -122,9 +122,10 @@ import java.util.Locale
 
 enum class AdminSubTab(val label: String, val icon: ImageVector) {
     PRICING_STOCK("SKUs & Stock", Icons.Default.Inventory),
-    SUPPLY_CHAIN("Supply Alerts & IoT", Icons.Default.Warning),
+    SALARY_CONTROL("Salary Payroll", Icons.Default.Paid),
+    CROSS_HUB_SYNC("Cross-Hub Sync (5/5)", Icons.Default.SwapHoriz),
     BANKING_PAYMENT("Banking & Treasury", Icons.Default.AccountBalance),
-    WEB_PORTAL("Official Website", Icons.Default.Language),
+    SUPPLY_CHAIN("Supply Alerts", Icons.Default.Warning),
     AUDIT_LOGS("Audit Trail", Icons.Default.History)
 }
 
@@ -139,6 +140,9 @@ fun AdminControlPanelScreen(
     val products by viewModel.products.collectAsState()
     val auditLogs by viewModel.auditLogs.collectAsState()
     val bankingDetails by viewModel.enterpriseBankingDetails.collectAsState()
+    val futureBanks by viewModel.futureBankAccounts.collectAsState()
+    val salarySlips by viewModel.salarySlips.collectAsState()
+    val crossHubTransactions by viewModel.crossHubTransactions.collectAsState()
     val supplyAlerts by viewModel.supplyAlerts.collectAsState()
 
     var adminSubTab by remember { mutableStateOf(AdminSubTab.PRICING_STOCK) }
@@ -151,28 +155,27 @@ fun AdminControlPanelScreen(
     var showBatchPriceDialog by remember { mutableStateOf(false) }
     var showStockTransferDialog by remember { mutableStateOf(false) }
     var showEditBankingDialog by remember { mutableStateOf(false) }
-    var showWebsiteShowcase by remember { mutableStateOf(false) }
+    var showAddFutureBankDialog by remember { mutableStateOf(false) }
+    var showDisburseSalaryDialog by remember { mutableStateOf(false) }
+    var selectedSalarySlipDetail by remember { mutableStateOf<SalarySlip?>(null) }
+    var showPennyDropDialog by remember { mutableStateOf<Pair<Boolean, Triple<String, String, String>>?>(null) }
     var showSimulateAlertDialog by remember { mutableStateOf(false) }
 
-    // Penny Drop dialog state
-    var showPennyDropDialog by remember { mutableStateOf(false) }
-    var pennyDropIsFuture by remember { mutableStateOf(false) }
-    var pennyDropAcNum by remember { mutableStateOf("") }
-    var pennyDropIfsc by remember { mutableStateOf("") }
-    var pennyDropBank by remember { mutableStateOf("") }
-
-    val categories = listOf("All", "CPVC Plumbing", "HDPE Industrial", "UPVC SWR Drainage", "PPR Industrial", "Corrugated Drainage", "Galvanized Steel")
-
-    val filteredProducts = products.filter { p ->
-        val catMatch = selectedCategoryFilter == "All" || p.category.contains(selectedCategoryFilter, ignoreCase = true)
-        val searchMatch = searchQuery.isBlank() ||
-                p.name.contains(searchQuery, ignoreCase = true) ||
-                p.sku.contains(searchQuery, ignoreCase = true) ||
-                "${p.diameterMm}mm".contains(searchQuery, ignoreCase = true)
-        catMatch && searchMatch
+    val categories = remember(products) {
+        listOf("All") + products.map { it.category }.distinct()
     }
 
-    val totalValuation = products.sumOf { it.totalStock * it.standardLengthMeters * it.pricePerMeter }
+    val filteredProducts = remember(products, searchQuery, selectedCategoryFilter) {
+        products.filter { p ->
+            val matchesCategory = (selectedCategoryFilter == "All" || p.category.equals(selectedCategoryFilter, ignoreCase = true))
+            val matchesSearch = searchQuery.isBlank() || p.name.contains(searchQuery, ignoreCase = true) || p.sku.contains(searchQuery, ignoreCase = true)
+            matchesCategory && matchesSearch
+        }
+    }
+
+    val totalValuation = remember(products) {
+        products.sumOf { it.totalStock * 6.0 * it.pricePerMeter }
+    }
 
     Scaffold(
         containerColor = Slate950
@@ -182,54 +185,52 @@ fun AdminControlPanelScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Brand Header
+            // Screen Header with Quick Test Reseed
             item {
-                KarmakarBrandHeader()
-            }
-
-            // Screen Title & Executive Header
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "ADMIN EXECUTIVE CONTROL PANEL",
-                                color = FlameOrange,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
-                            )
-                            Text(
-                                text = "Enterprise Master Administration",
-                                color = Color.White,
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(FlameOrange.copy(alpha = 0.15f))
-                                .border(1.dp, FlameOrange.copy(alpha = 0.4f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = FlameOrange, modifier = Modifier.size(22.dp))
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "ADMIN EXECUTIVE CONTROL PANEL",
+                            color = FlameOrange,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        )
+                        Text(
+                            text = "Enterprise Administration",
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = "Salary payroll, 5-Hub sync, future banking & catalog pricing",
+                            color = Slate400,
+                            fontSize = 11.5.sp
+                        )
                     }
-                    Text(
-                        text = "Instant catalog pricing, automated supply chain alerts, and corporate treasury banking rails",
-                        color = Slate400,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp
-                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.reseedTestData {
+                                Toast.makeText(context, "Test data synchronized!", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrecisionCyan),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("admin_reseed_test_data_btn")
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Reset Test Data", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
@@ -248,7 +249,7 @@ fun AdminControlPanelScreen(
                                 .background(if (isSelected) FlameOrange else Slate900)
                                 .border(1.dp, if (isSelected) FlameOrange else Slate800, RoundedCornerShape(10.dp))
                                 .clickable { adminSubTab = tab }
-                                .padding(vertical = 9.dp, horizontal = 13.dp),
+                                .padding(vertical = 8.dp, horizontal = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
@@ -289,225 +290,334 @@ fun AdminControlPanelScreen(
                 }
             }
 
-            // Content according to AdminSubTab
-            when (adminSubTab) {
-                AdminSubTab.PRICING_STOCK -> {
-                    // Summary Metrics Row
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // ---------------- TAB 1: PRICING & STOCK ----------------
+            if (adminSubTab == AdminSubTab.PRICING_STOCK) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AdminMetricCard(
+                            title = "Catalog SKUs",
+                            value = "${products.size}",
+                            subtitle = "Active Profiles",
+                            accentColor = FlameOrange,
+                            modifier = Modifier.weight(1f)
+                        )
+                        AdminMetricCard(
+                            title = "Total System Stock",
+                            value = "${products.sumOf { it.totalStock }} pcs",
+                            subtitle = "Across 5 Hubs",
+                            accentColor = FactoryEmerald,
+                            modifier = Modifier.weight(1f)
+                        )
+                        AdminMetricCard(
+                            title = "Valuation",
+                            value = CurrencyUtils.formatCompactInr(totalValuation),
+                            subtitle = "Standard Lengths",
+                            accentColor = PrecisionCyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { showBatchPriceDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).testTag("batch_price_btn")
                         ) {
-                            AdminMetricCard(
-                                title = "Catalog SKUs",
-                                value = "${products.size}",
-                                subtitle = "Active Profiles",
-                                accentColor = FlameOrange,
-                                modifier = Modifier.weight(1f)
-                            )
-                            AdminMetricCard(
-                                title = "Total System Stock",
-                                value = "${products.sumOf { it.totalStock }} pcs",
-                                subtitle = "Across 4 Hubs",
-                                accentColor = FactoryEmerald,
-                                modifier = Modifier.weight(1f)
-                            )
-                            AdminMetricCard(
-                                title = "Inventory Valuation",
-                                value = CurrencyUtils.formatCompactInr(totalValuation),
-                                subtitle = "Standard Lengths",
-                                accentColor = PrecisionCyan,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Icon(Icons.Default.PriceChange, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Batch Price Adjust", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = { showStockTransferDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).testTag("stock_transfer_btn")
+                        ) {
+                            Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Inter-Hub Transfer", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
+                }
 
-                    // Action Controls Bar
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { showBatchPriceDialog = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).testTag("batch_price_btn")
-                            ) {
-                                Icon(Icons.Default.PriceChange, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Batch Price Adjust", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                            }
+                item {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth().testTag("admin_sku_search"),
+                        placeholder = { Text("Search SKUs, pipe categories, outer diameters...", color = Slate400, fontSize = 12.sp) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Slate400) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = FlameOrange,
+                            unfocusedBorderColor = Slate800,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        singleLine = true
+                    )
+                }
 
-                            Button(
-                                onClick = { showStockTransferDialog = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = Slate800),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).testTag("stock_transfer_btn")
-                            ) {
-                                Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Inter-Hub Transfer", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            }
-                        }
-                    }
+                items(filteredProducts) { prod ->
+                    AdminProductPricingCard(
+                        product = prod,
+                        onQuickPriceEdit = { productToEditPrice = prod },
+                        onQuickStockEdit = { productToEditStock = prod }
+                    )
+                }
+            }
 
-                    // Search & Category Filter
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                placeholder = { Text("Search catalog SKU, pipe type, or diameter (e.g. 110mm)...", color = Slate400, fontSize = 12.sp) },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Slate400) },
+            // ---------------- TAB 2: SALARY & PAYROLL CONTROL (FULL ADMIN CONTROL) ----------------
+            if (adminSubTab == AdminSubTab.SALARY_CONTROL) {
+                item {
+                    val totalPayroll = salarySlips.sumOf { it.netSalaryPayable }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Slate900),
+                        shape = RoundedCornerShape(16.dp),
+                        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = FlameOrange,
-                                    unfocusedBorderColor = Slate800,
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(10.dp),
-                                singleLine = true
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.Paid, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(24.dp))
+                                    Column {
+                                        Text("ADMIN SALARY & PAYROLL DISBURSEMENT DESK", color = FactoryEmerald, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                        Text("Total Disbursed: ₹ ${String.format(Locale.getDefault(), "%,.0f", totalPayroll)}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                                    }
+                                }
+                                StatusBadge(status = "ACTIVE")
+                            }
+
+                            Text(
+                                text = "Administrator has full control to disburse monthly salaries, generate custom payslips with UTR, adjust allowances, and mirror records across all 5 plants and hubs.",
+                                color = Slate400,
+                                fontSize = 11.5.sp
                             )
 
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(categories) { cat ->
-                                    val isSelected = selectedCategoryFilter == cat
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isSelected) Slate800 else Slate900)
-                                            .border(1.dp, if (isSelected) FlameOrange else Slate800, RoundedCornerShape(8.dp))
-                                            .clickable { selectedCategoryFilter = cat }
-                                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                                    ) {
-                                        Text(
-                                            text = cat,
-                                            color = if (isSelected) FlameOrange else Slate400,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { showDisburseSalaryDialog = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f).testTag("give_salary_single_btn")
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Disburse Salary", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                Button(
+                                    onClick = {
+                                        viewModel.bulkDisbursePendingPayroll("August 2026") { count ->
+                                            Toast.makeText(context, "Successfully disbursed payroll to $count employees across all hubs!", Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f).testTag("bulk_disburse_payroll_btn")
+                                ) {
+                                    Icon(Icons.Default.Autorenew, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Bulk Disburse (All Staff)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                             }
                         }
                     }
+                }
 
-                    // Product Cards
-                    items(filteredProducts) { product ->
-                        AdminProductControlCard(
-                            product = product,
-                            onQuickPriceEdit = { productToEditPrice = product },
-                            onQuickStockEdit = { productToEditStock = product },
-                            onDirectPriceStep = { delta ->
-                                val newPrice = (product.pricePerMeter + delta).coerceAtLeast(10.0)
-                                viewModel.updateProductPrice(product.id, newPrice)
-                                Toast.makeText(context, "Price updated to ₹$newPrice/m", Toast.LENGTH_SHORT).show()
+                item {
+                    Text("Disbursed Employee Salary Records (${salarySlips.size})", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+
+                if (salarySlips.isEmpty()) {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Slate900)) {
+                            Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("No salary records generated yet", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("Click 'Disburse Salary' or 'Bulk Disburse' above to pay staff.", color = Slate400, fontSize = 11.5.sp)
                             }
-                        )
+                        }
                     }
-                }
-
-                AdminSubTab.SUPPLY_CHAIN -> {
-                    item {
-                        AdminSupplyChainAlertsSection(
-                            alerts = supplyAlerts,
-                            onResolveAlert = { alertId ->
-                                viewModel.resolveSupplyAlert(alertId)
-                                Toast.makeText(context, "Alert resolved and logged in audit trail", Toast.LENGTH_SHORT).show()
-                            },
-                            onDispatchSiloRefill = { alertId, silo, tonnage ->
-                                viewModel.dispatchSiloRefill(alertId, silo, tonnage)
-                                Toast.makeText(context, "Dispatched +${tonnage}T polymer compound refill to $silo", Toast.LENGTH_LONG).show()
-                            },
-                            onScheduleMaintenance = { alertId, equip ->
-                                viewModel.scheduleMaintenanceShift(alertId, equip)
-                                Toast.makeText(context, "Maintenance crew scheduled for $equip", Toast.LENGTH_LONG).show()
-                            },
-                            onSimulateAlertClick = { showSimulateAlertDialog = true }
-                        )
-                    }
-                }
-
-                AdminSubTab.BANKING_PAYMENT -> {
-                    item {
-                        AdminBankingSection(
-                            bankingDetails = bankingDetails,
-                            onEditClicked = { showEditBankingDialog = true },
-                            onSwitchFutureAccount = {
-                                viewModel.applyScheduledFutureBanking()
-                                Toast.makeText(context, "Primary settlement transitioned to scheduled account!", Toast.LENGTH_LONG).show()
-                            },
-                            onTestPennyDrop = { isFuture, acNum, ifsc, bank ->
-                                pennyDropIsFuture = isFuture
-                                pennyDropAcNum = acNum
-                                pennyDropIfsc = ifsc
-                                pennyDropBank = bank
-                                showPennyDropDialog = true
-                            }
-                        )
-                    }
-                }
-
-                AdminSubTab.WEB_PORTAL -> {
-                    item {
+                } else {
+                    items(salarySlips) { slip ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = Slate900),
-                            shape = RoundedCornerShape(16.dp),
-                            border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(FlameOrange.copy(alpha = 0.4f), Slate800)))
+                            shape = RoundedCornerShape(12.dp),
+                            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
                         ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(Icons.Default.Language, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(24.dp))
-                                        Column {
-                                            Text("OFFICIAL B2B WEB PORTAL", color = FlameOrange, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            Text("www.karmakarenterprise.com", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
-                                        }
+                                    Column {
+                                        Text(slip.employeeName, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                        Text("${slip.designation} • ${slip.plantBranch}", color = Slate400, fontSize = 11.sp)
                                     }
-                                    StatusBadge(status = "OPTIMAL")
+                                    Text("₹ ${String.format(Locale.getDefault(), "%,.0f", slip.netSalaryPayable)}", color = FactoryEmerald, fontSize = 14.sp, fontWeight = FontWeight.Black)
                                 }
 
-                                Text(
-                                    text = "All catalog prices, inventory levels across Kharagpur & Kolkata depots, and treasury banking settlement accounts sync directly to your live enterprise customer portal.",
-                                    color = Slate400,
-                                    fontSize = 12.sp,
-                                    lineHeight = 17.sp
-                                )
-
-                                Button(
-                                    onClick = { showWebsiteShowcase = true },
-                                    modifier = Modifier.fillMaxWidth().testTag("launch_website_showcase_btn"),
-                                    colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
-                                    shape = RoundedCornerShape(10.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = Slate950, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Open Interactive Website Showcase", color = Slate950, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("Month: ${slip.monthYear} • UTR: ${slip.paymentUtr}", color = PrecisionCyan, fontSize = 10.5.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        IconButton(
+                                            onClick = {
+                                                viewModel.exportSalarySlip(context, slip)
+                                                Toast.makeText(context, "Exporting payslip PDF...", Toast.LENGTH_SHORT).show()
+                                            },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Default.Download, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(16.dp))
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                viewModel.deleteSalarySlip(slip.slipId)
+                                                Toast.makeText(context, "Revoked slip ${slip.slipId}", Toast.LENGTH_SHORT).show()
+                                            },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = null, tint = DangerCrimson, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                AdminSubTab.AUDIT_LOGS -> {
-                    item {
+            // ---------------- TAB 3: CROSS-HUB DISTRIBUTED TRANSACTION SYNC (5/5 NODES) ----------------
+            if (adminSubTab == AdminSubTab.CROSS_HUB_SYNC) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Slate900),
+                        shape = RoundedCornerShape(16.dp),
+                        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.Hub, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(24.dp))
+                                    Column {
+                                        Text("5-HUB DISTRIBUTED REPLICATION LEDGER", color = PrecisionCyan, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                        Text("100% Replicated (5/5 Hubs)", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                StatusBadge(status = "OPTIMAL")
+                            }
+
+                            Text(
+                                text = "Every sales invoice, salary payout, and inter-plant stock movement is mirrored in real-time across all 5 production plants and distribution hubs.",
+                                color = Slate400,
+                                fontSize = 11.5.sp
+                            )
+
+                            // 5 Hub Chips Row
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                HubNodeStatusRow("1. Kharagpur Main Extrusion Plant", "Primary Production Node (Active)")
+                                HubNodeStatusRow("2. Kolkata North Distribution Hub", "Commercial & Fleet Depot (In-Sync)")
+                                HubNodeStatusRow("3. Basirhat Hub", "Assigned Logistics & Inward Depot (In-Sync)")
+                                HubNodeStatusRow("4. Durgapur Central Hub", "Industrial Belt Warehouse (In-Sync)")
+                                HubNodeStatusRow("5. Siliguri & North-East Depot", "Himalayan Corridor Dispatch (In-Sync)")
+                            }
+
+                            Button(
+                                onClick = {
+                                    viewModel.replicateAllTransactionsAcrossHubs()
+                                    Toast.makeText(context, "Re-broadcasted 100% ledger copies to all 5 hubs!", Toast.LENGTH_SHORT).show()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = PrecisionCyan),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("force_sync_all_hubs_btn")
+                            ) {
+                                Icon(Icons.Default.Autorenew, contentDescription = null, tint = Slate950, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Force Replicate All Node Ledgers (5/5)", color = Slate950, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text("Distributed Transaction Ledgers (${crossHubTransactions.size})", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+
+                items(crossHubTransactions) { txn ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Slate900),
+                        shape = RoundedCornerShape(12.dp),
+                        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(if (txn.transactionType == "SALES_INVOICE") FactoryEmerald.copy(alpha = 0.2f) else FlameOrange.copy(alpha = 0.2f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(txn.transactionType, color = if (txn.transactionType == "SALES_INVOICE") FactoryEmerald else FlameOrange, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(txn.referenceCode, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Text("₹ ${String.format(Locale.getDefault(), "%,.0f", txn.amount)}", color = FactoryEmerald, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            Text(txn.description, color = Slate400, fontSize = 11.sp)
+                            Text("Origin: ${txn.originBranch} • ${txn.syncStatus}", color = PrecisionCyan, fontSize = 10.5.sp)
+                            Text(txn.replicationHash.take(40) + "...", color = Slate400, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+            }
+
+            // ---------------- TAB 4: BANKING & TREASURY (WITH ADD BANK OPTION FOR FUTURE BANK ADDING) ----------------
+            if (adminSubTab == AdminSubTab.BANKING_PAYMENT) {
+                item {
+                    // Active Primary Bank Card
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Slate900),
+                        shape = RoundedCornerShape(16.dp),
+                        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
+                    ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Slate900)
-                                .border(1.dp, Slate800, RoundedCornerShape(16.dp))
-                                .padding(16.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
@@ -515,17 +625,398 @@ fun AdminControlPanelScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(Icons.Default.History, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(18.dp))
-                                    Text("Full System Audit Log Feed", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.AccountBalance, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(24.dp))
+                                    Column {
+                                        Text("ACTIVE PRIMARY TREASURY BANK", color = FactoryEmerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text(bankingDetails.primaryBankName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
-                                Text("${auditLogs.size} Total Events", color = Slate400, fontSize = 11.5.sp)
+                                Button(
+                                    onClick = { showEditBankingDialog = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = null, tint = FlameOrange, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Edit", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
 
                             HorizontalDivider(color = Slate800)
 
-                            auditLogs.forEach { log ->
-                                AdminAuditLogRow(log)
+                            BankingDetailRow("Beneficiary Name", bankingDetails.primaryAccountHolder)
+                            BankingDetailRow("Account Number", bankingDetails.primaryAccountNumber)
+                            BankingDetailRow("IFSC Code", bankingDetails.primaryIfscCode)
+                            BankingDetailRow("Branch", bankingDetails.primaryBranchName)
+                            BankingDetailRow("Enterprise UPI VPA", bankingDetails.upiId)
+                            BankingDetailRow("Corporate GSTIN", bankingDetails.gstin)
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Slate950)
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(Icons.Default.Verified, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(16.dp))
+                                    Text("Penny Drop Verified (₹1.00 NPCI)", color = FactoryEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Button(
+                                    onClick = {
+                                        showPennyDropDialog = Pair(false, Triple(bankingDetails.primaryBankName, bankingDetails.primaryAccountNumber, bankingDetails.primaryIfscCode))
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+                                    shape = RoundedCornerShape(6.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Re-Verify", fontSize = 10.5.sp, color = PrecisionCyan, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Future Bank Accounts Section Header
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Future Corporate Bank Accounts (${futureBanks.size})", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("Manage and activate upcoming banking rails", color = Slate400, fontSize = 11.sp)
+                        }
+                        Button(
+                            onClick = { showAddFutureBankDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("add_future_bank_btn")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.White)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add Bank", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                    }
+                }
+
+                items(futureBanks) { bank ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Slate900),
+                        shape = RoundedCornerShape(14.dp),
+                        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(if (bank.isPrimary) FactoryEmerald else Slate800))
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(bank.bankName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text("${bank.accountType} • Effective: ${bank.effectiveDate}", color = PrecisionCyan, fontSize = 11.sp)
+                                }
+                                if (bank.isPennyDropVerified) {
+                                    StatusBadge(status = "VERIFIED")
+                                } else {
+                                    StatusBadge(status = "UNVERIFIED")
+                                }
+                            }
+
+                            BankingDetailRow("A/C Number", bank.accountNumber)
+                            BankingDetailRow("IFSC Code", bank.ifscCode)
+                            BankingDetailRow("Branch & Purpose", "${bank.branchName} (${bank.purpose})")
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (!bank.isPennyDropVerified) {
+                                    Button(
+                                        onClick = {
+                                            viewModel.verifyFutureBankPennyDrop(bank.id) { success, utr ->
+                                                Toast.makeText(context, "Penny Drop Verified! UTR: $utr", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Verify ₹1.00", fontSize = 11.sp, color = PrecisionCyan, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
+                                Button(
+                                    onClick = {
+                                        viewModel.activateFutureBankAsPrimary(bank.id)
+                                        Toast.makeText(context, "Switched ${bank.bankName} to Primary Treasury Bank!", Toast.LENGTH_SHORT).show()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (bank.isPrimary) FactoryEmerald else FlameOrange),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1.2f)
+                                ) {
+                                    Text(if (bank.isPrimary) "Active Primary" else "Activate as Primary", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Slate950)
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        viewModel.deleteFutureBankAccount(bank.id)
+                                        Toast.makeText(context, "Removed future bank ${bank.bankName}", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, tint = DangerCrimson)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------- TAB 5: SUPPLY CHAIN ALERTS ----------------
+            if (adminSubTab == AdminSubTab.SUPPLY_CHAIN) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Active Telemetry Anomaly Alerts (${supplyAlerts.size})", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = { showSimulateAlertDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(Icons.Default.Science, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Simulate", color = Color.White, fontSize = 11.sp)
+                        }
+                    }
+                }
+
+                items(supplyAlerts) { alert ->
+                    RedesignedSupplyAlertCard(
+                        alert = alert,
+                        onResolve = { viewModel.resolveSupplyAlert(alert.id) },
+                        onDispatchRefill = { silo, tons -> viewModel.dispatchSiloRefill(alert.id, silo, tons) },
+                        onScheduleMaintenance = { eq -> viewModel.scheduleMaintenanceShift(alert.id, eq) }
+                    )
+                }
+            }
+
+            // ---------------- TAB 6: AUDIT TRAIL ----------------
+            if (adminSubTab == AdminSubTab.AUDIT_LOGS) {
+                item {
+                    Text("Administrative Audit Trail (${auditLogs.size})", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+
+                items(auditLogs) { log ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Slate900),
+                        shape = RoundedCornerShape(10.dp),
+                        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(log.actionType, color = FlameOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                StatusBadge(status = log.severity)
+                            }
+                            Text(log.details, color = Color.White, fontSize = 11.5.sp)
+                            val dateStr = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
+                            Text("${log.actorName} (${log.role}) • $dateStr", color = Slate400, fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------- DIALOGS ----------------
+
+    // 1. Give / Disburse Salary Dialog
+    if (showDisburseSalaryDialog) {
+        val demoStaff = availableDemoUsers.filter { it.role != com.example.data.model.UserRole.CUSTOMER }
+        var selectedStaffIndex by remember { mutableIntStateOf(0) }
+        var monthYear by remember { mutableStateOf("August 2026") }
+        var basicPayText by remember { mutableStateOf("45000") }
+        var overtimeHoursText by remember { mutableStateOf("16") }
+        var selectedBranch by remember { mutableStateOf("Basirhat Hub") }
+        var paymentUtrText by remember { mutableStateOf("UTR-CORP-${(100000..999999).random()}") }
+
+        val branches = listOf(
+            "Basirhat Hub",
+            "Kharagpur Main Extrusion Plant",
+            "Kharagpur Bay #2",
+            "Kolkata North Distribution Hub",
+            "Durgapur Central Hub",
+            "Siliguri & North-East Depot"
+        )
+
+        Dialog(onDismissRequest = { showDisburseSalaryDialog = false }) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(4.dp),
+                colors = CardDefaults.cardColors(containerColor = Slate900),
+                shape = RoundedCornerShape(16.dp),
+                border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
+            ) {
+                LazyColumn(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Text("Disburse Salary to Employee", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Full administrative payroll calculation and instant bank UTR generation", color = Slate400, fontSize = 11.5.sp)
+                    }
+
+                    item {
+                        Text("Select Employee", color = PrecisionCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(demoStaff.size) { idx ->
+                                val u = demoStaff[idx]
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selectedStaffIndex == idx) FlameOrange else Slate850)
+                                        .clickable {
+                                            selectedStaffIndex = idx
+                                            selectedBranch = u.branch
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(u.fullName, color = if (selectedStaffIndex == idx) Slate950 else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    val chosenUser = demoStaff.getOrNull(selectedStaffIndex) ?: demoStaff.first()
+
+                    item {
+                        OutlinedTextField(
+                            value = monthYear,
+                            onValueChange = { monthYear = it },
+                            label = { Text("Payroll Month & Year") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                        )
+                    }
+
+                    item {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = basicPayText,
+                                onValueChange = { basicPayText = it },
+                                label = { Text("Basic Pay (₹)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                            )
+                            OutlinedTextField(
+                                value = overtimeHoursText,
+                                onValueChange = { overtimeHoursText = it },
+                                label = { Text("OT Hours") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                            )
+                        }
+                    }
+
+                    item {
+                        OutlinedTextField(
+                            value = selectedBranch,
+                            onValueChange = { selectedBranch = it },
+                            label = { Text("Plant / Logistic Branch") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                        )
+                    }
+
+                    item {
+                        OutlinedTextField(
+                            value = paymentUtrText,
+                            onValueChange = { paymentUtrText = it },
+                            label = { Text("Payment UTR / Ref Number") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                        )
+                    }
+
+                    val base = basicPayText.toDoubleOrNull() ?: 45000.0
+                    val otHrs = overtimeHoursText.toDoubleOrNull() ?: 16.0
+                    val da = base * 0.20
+                    val hra = base * 0.30
+                    val otBonus = otHrs * 300.0
+                    val pf = base * 0.12
+                    val pt = 200.0
+                    val net = (base + da + hra + otBonus) - (pf + pt)
+
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Slate950)
+                                .padding(10.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Gross Earnings: ₹ ${String.format(Locale.getDefault(), "%,.0f", base + da + hra + otBonus)}", color = Slate400, fontSize = 11.sp)
+                                Text("Total Deductions (PF+PT): ₹ ${String.format(Locale.getDefault(), "%,.0f", pf + pt)}", color = DangerCrimson, fontSize = 11.sp)
+                                Text("Net Salary Payable: ₹ ${String.format(Locale.getDefault(), "%,.0f", net)}", color = FactoryEmerald, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                    }
+
+                    item {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            OutlinedButton(onClick = { showDisburseSalaryDialog = false }, shape = RoundedCornerShape(8.dp)) {
+                                Text("Cancel", color = Slate400)
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    val slip = SalarySlip(
+                                        slipId = "SLIP-${monthYear.replace(" ", "-")}-${chosenUser.id.takeLast(4)}",
+                                        employeeId = chosenUser.id,
+                                        employeeName = chosenUser.fullName,
+                                        designation = chosenUser.role.displayName,
+                                        department = "Manufacturing & Logistics Operations",
+                                        monthYear = monthYear,
+                                        workingDays = 26,
+                                        overtimeHours = otHrs,
+                                        basicPay = base,
+                                        dearnessAllowance = da,
+                                        hra = hra,
+                                        overtimeBonus = otBonus,
+                                        pfDeduction = pf,
+                                        esiDeduction = 0.0,
+                                        professionalTax = pt,
+                                        netSalaryPayable = net,
+                                        bankAccountMasked = "Disbursement Treasury - ****4910",
+                                        paymentDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date()),
+                                        slipStatus = "DISBURSED (Direct Deposit)",
+                                        plantBranch = selectedBranch,
+                                        paymentUtr = paymentUtrText,
+                                        disbursedBy = currentUser?.fullName ?: "Admin (A. Karmakar)"
+                                    )
+                                    viewModel.disburseSalary(slip) {
+                                        showDisburseSalaryDialog = false
+                                        Toast.makeText(context, "Salary disbursed to ${chosenUser.fullName} (₹${net.toInt()})!", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("Disburse Salary", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -534,611 +1025,259 @@ fun AdminControlPanelScreen(
         }
     }
 
-    // Dialogs
-    productToEditPrice?.let { p ->
-        AdminEditPriceDialog(
-            product = p,
-            onDismiss = { productToEditPrice = null },
-            onSave = { newPrice ->
-                viewModel.updateProductPrice(p.id, newPrice)
-                productToEditPrice = null
-                Toast.makeText(context, "Price updated for ${p.name}", Toast.LENGTH_SHORT).show()
+    // 2. Add Bank Option for Future Bank Adding Dialog
+    if (showAddFutureBankDialog) {
+        var bankName by remember { mutableStateOf("Bank of Baroda Corporate") }
+        var accNum by remember { mutableStateOf("29010048920194") }
+        var ifsc by remember { mutableStateOf("BARB0KOLKAT") }
+        var branch by remember { mutableStateOf("Kolkata Main Branch") }
+        var accType by remember { mutableStateOf("Corporate Current") }
+        var upi by remember { mutableStateOf("karmakar.bob@barodampay") }
+        var effectiveDate by remember { mutableStateOf("01 Nov 2026") }
+        var purpose by remember { mutableStateOf("Basirhat Hub Expansion & Raw Resin LC") }
+
+        Dialog(onDismissRequest = { showAddFutureBankDialog = false }) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(4.dp),
+                colors = CardDefaults.cardColors(containerColor = Slate900),
+                shape = RoundedCornerShape(16.dp),
+                border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
+            ) {
+                LazyColumn(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Text("Add Future Corporate Bank Account", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Configure new bank rail for future activation & automated treasury cutover", color = Slate400, fontSize = 11.5.sp)
+                    }
+
+                    item {
+                        OutlinedTextField(
+                            value = bankName,
+                            onValueChange = { bankName = it },
+                            label = { Text("Bank Name") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                        )
+                    }
+
+                    item {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = accNum,
+                                onValueChange = { accNum = it },
+                                label = { Text("Account Number") },
+                                modifier = Modifier.weight(1f),
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                            )
+                            OutlinedTextField(
+                                value = ifsc,
+                                onValueChange = { ifsc = it },
+                                label = { Text("IFSC Code") },
+                                modifier = Modifier.weight(1f),
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                            )
+                        }
+                    }
+
+                    item {
+                        OutlinedTextField(
+                            value = branch,
+                            onValueChange = { branch = it },
+                            label = { Text("Branch Name & City") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                        )
+                    }
+
+                    item {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = accType,
+                                onValueChange = { accType = it },
+                                label = { Text("Account Type") },
+                                modifier = Modifier.weight(1f),
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                            )
+                            OutlinedTextField(
+                                value = effectiveDate,
+                                onValueChange = { effectiveDate = it },
+                                label = { Text("Effective Date") },
+                                modifier = Modifier.weight(1f),
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                            )
+                        }
+                    }
+
+                    item {
+                        OutlinedTextField(
+                            value = upi,
+                            onValueChange = { upi = it },
+                            label = { Text("UPI VPA") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                        )
+                    }
+
+                    item {
+                        OutlinedTextField(
+                            value = purpose,
+                            onValueChange = { purpose = it },
+                            label = { Text("Purpose & Operational Allocation") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700)
+                        )
+                    }
+
+                    item {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            OutlinedButton(onClick = { showAddFutureBankDialog = false }, shape = RoundedCornerShape(8.dp)) {
+                                Text("Cancel", color = Slate400)
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    val newBank = FutureBankAccount(
+                                        id = "FBNK-${(1000..9999).random()}",
+                                        bankName = bankName,
+                                        accountNumber = accNum,
+                                        ifscCode = ifsc,
+                                        branchName = branch,
+                                        accountType = accType,
+                                        upiId = upi,
+                                        effectiveDate = effectiveDate,
+                                        isPennyDropVerified = false,
+                                        verifiedBeneficiaryName = "KARMAKAR ENTERPRISE PVT LTD",
+                                        verifiedUtr = "",
+                                        purpose = purpose,
+                                        isPrimary = false
+                                    )
+                                    viewModel.addFutureBankAccount(newBank)
+                                    showAddFutureBankDialog = false
+                                    Toast.makeText(context, "Added $bankName for future activation!", Toast.LENGTH_SHORT).show()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("Save Future Bank", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
-        )
+        }
     }
 
-    productToEditStock?.let { p ->
-        AdminEditStockDialog(
-            product = p,
-            onDismiss = { productToEditStock = null },
-            onSave = { kgp, kol, dgp, slg ->
-                viewModel.updateProductStock(p.id, kgp, kol, dgp, slg)
-                productToEditStock = null
-                Toast.makeText(context, "Stock levels updated for ${p.name}", Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
-
+    // 3. Batch Price Dialog
     if (showBatchPriceDialog) {
         BatchPriceAdjustmentDialog(
             categories = categories,
             onDismiss = { showBatchPriceDialog = false },
-            onApply = { category, delta ->
-                viewModel.applyBatchPriceAdjustment(category, delta)
+            onApply = { cat, delta ->
+                viewModel.applyBatchPriceAdjustment(cat, delta)
                 showBatchPriceDialog = false
-                Toast.makeText(context, "Applied $delta% adjustment across $category", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Applied $delta% price adjustment to $cat", Toast.LENGTH_SHORT).show()
             }
         )
     }
 
+    // 4. Stock Transfer Dialog
     if (showStockTransferDialog) {
         StockTransferDialog(
             products = products,
             onDismiss = { showStockTransferDialog = false },
-            onTransfer = { productId, fromBranch, toBranch, qty ->
-                viewModel.transferStockBetweenBranches(productId, fromBranch, toBranch, qty)
+            onTransfer = { prodId, from, to, qty ->
+                viewModel.transferStockBetweenHubs(prodId, from, to, qty)
                 showStockTransferDialog = false
-                Toast.makeText(context, "Transferred $qty pcs successfully", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Transferred $qty pcs from $from to $to", Toast.LENGTH_SHORT).show()
             }
         )
     }
 
+    // 5. Edit Price Dialog
+    productToEditPrice?.let { prod ->
+        AdminEditPriceDialog(
+            product = prod,
+            onDismiss = { productToEditPrice = null },
+            onSave = { newPrice ->
+                viewModel.updateProductPrice(prod.id, newPrice)
+                productToEditPrice = null
+                Toast.makeText(context, "Updated price of ${prod.name} to ₹$newPrice/m", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    // 6. Edit Stock Dialog
+    productToEditStock?.let { prod ->
+        AdminEditStockDialog(
+            product = prod,
+            onDismiss = { productToEditStock = null },
+            onSave = { kgp, kol, bas, dgp, slg ->
+                viewModel.updateProductHubStock(prod.id, kgp, kol, bas, dgp, slg)
+                productToEditStock = null
+                Toast.makeText(context, "Updated hub stock for ${prod.name}", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    // 7. Edit Banking Dialog
     if (showEditBankingDialog) {
         EditBankingDetailsDialog(
             currentDetails = bankingDetails,
             onDismiss = { showEditBankingDialog = false },
-            onSave = { updatedDetails ->
-                viewModel.updateEnterpriseBanking(updatedDetails)
+            onSave = { updated ->
+                viewModel.updateEnterpriseBanking(updated)
                 showEditBankingDialog = false
-                Toast.makeText(context, "Enterprise Banking Details updated successfully!", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Updated enterprise banking details", Toast.LENGTH_SHORT).show()
             }
         )
     }
 
-    if (showPennyDropDialog) {
+    // 8. Penny Drop Dialog
+    showPennyDropDialog?.let { (isFuture, info) ->
         PennyDropVerificationDialog(
-            isFutureAccount = pennyDropIsFuture,
-            bankName = pennyDropBank,
-            accountNumber = pennyDropAcNum,
-            ifscCode = pennyDropIfsc,
-            onDismiss = { showPennyDropDialog = false },
+            isFutureAccount = isFuture,
+            bankName = info.first,
+            accountNumber = info.second,
+            ifscCode = info.third,
+            onDismiss = { showPennyDropDialog = null },
             onVerifyConfirmed = {
-                viewModel.executePennyDropVerification(
-                    isFutureAccount = pennyDropIsFuture,
-                    accountNumber = pennyDropAcNum,
-                    ifscCode = pennyDropIfsc,
-                    bankName = pennyDropBank
-                ) { _, utr, _ ->
-                    Toast.makeText(context, "Penny Drop Verified! UTR: $utr", Toast.LENGTH_LONG).show()
+                viewModel.executePennyDropVerification(isFuture, info.second, info.third, info.first) { _, utr, name ->
+                    Toast.makeText(context, "NPCI Penny Drop Success! UTR: $utr • Match: $name", Toast.LENGTH_LONG).show()
                 }
             }
         )
     }
 
-    if (showWebsiteShowcase) {
-        WebsiteShowcaseDialog(
-            products = products,
-            bankingDetails = bankingDetails,
-            onDismiss = { showWebsiteShowcase = false }
-        )
-    }
-
+    // 9. Simulate Alert Dialog
     if (showSimulateAlertDialog) {
         SimulateAnomalyAlertDialog(
             onDismiss = { showSimulateAlertDialog = false },
             onSimulate = { title, desc, sev, line ->
                 viewModel.createSimulationAlert(title, desc, sev, line)
                 showSimulateAlertDialog = false
-                Toast.makeText(context, "Simulated anomaly alert triggered!", Toast.LENGTH_SHORT).show()
             }
         )
     }
 }
 
-// -------------------------------------------------------------
-// REDESIGNED SUPPLY CHAIN ALERTS LAYOUT & TYPOGRAPHY
-// -------------------------------------------------------------
 @Composable
-fun AdminSupplyChainAlertsSection(
-    alerts: List<SupplyAlert>,
-    onResolveAlert: (String) -> Unit,
-    onDispatchSiloRefill: (String, String, Double) -> Unit,
-    onScheduleMaintenance: (String, String) -> Unit,
-    onSimulateAlertClick: () -> Unit
-) {
-    var selectedFilter by remember { mutableStateOf("All") }
-
-    val criticalCount = alerts.count { it.severity == "CRITICAL" }
-    val warningCount = alerts.count { it.severity == "WARNING" }
-    val infoCount = alerts.count { it.severity == "INFO" }
-
-    val filteredAlerts = when (selectedFilter) {
-        "Critical" -> alerts.filter { it.severity == "CRITICAL" }
-        "Warnings" -> alerts.filter { it.severity == "WARNING" }
-        "Silos" -> alerts.filter { it.affectedLineOrSilo.contains("Silo", ignoreCase = true) }
-        "Machine Lines" -> alerts.filter { it.affectedLineOrSilo.contains("Line", ignoreCase = true) }
-        else -> alerts
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Telemetry Overview Hero Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Slate900),
-            shape = RoundedCornerShape(16.dp),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = Brush.horizontalGradient(
-                    listOf(
-                        if (criticalCount > 0) DangerCrimson.copy(alpha = 0.5f) else PrecisionCyan.copy(alpha = 0.4f),
-                        Slate800
-                    )
-                )
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(if (criticalCount > 0) DangerCrimson.copy(alpha = 0.2f) else FactoryEmerald.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Sensors,
-                                contentDescription = null,
-                                tint = if (criticalCount > 0) DangerCrimson else FactoryEmerald,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "AUTOMATED IOT & SILO TELEMETRY",
-                                color = FlameOrange,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                            Text(
-                                text = "Plant Real-Time Diagnostics",
-                                color = Color.White,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        }
-                    }
-
-                    // Simulation Trigger Button
-                    OutlinedButton(
-                        onClick = onSimulateAlertClick,
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.testTag("simulate_alert_btn")
-                    ) {
-                        Icon(Icons.Default.Science, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Simulate", color = PrecisionCyan, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                HorizontalDivider(color = Slate800)
-
-                // Metric Counters
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AlertSummaryBadge(
-                        label = "Critical",
-                        count = criticalCount,
-                        color = DangerCrimson,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AlertSummaryBadge(
-                        label = "Warnings",
-                        count = warningCount,
-                        color = WarningAmber,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AlertSummaryBadge(
-                        label = "Telemetry",
-                        count = infoCount,
-                        color = PrecisionCyan,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Live Silo Resin Status Indicators
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Slate950)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Raw Material Silo Fill Levels (Kharagpur Plant)",
-                        color = Slate400,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    SiloLevelBar(name = "Silo #1 (HDPE PE-100 Reliance)", percent = 82, color = FactoryEmerald, tonnage = "9.8 T / 12 T")
-                    SiloLevelBar(name = "Silo #2 (CPVC K-67 Suspension)", percent = 14, color = DangerCrimson, tonnage = "1.8 T / 12 T (LOW)")
-                    SiloLevelBar(name = "Silo #3 (UPVC SWR Rigid Compound)", percent = 65, color = FactoryEmerald, tonnage = "7.8 T / 12 T")
-                }
-            }
-        }
-
-        // Filter Pills
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            val filters = listOf("All", "Critical", "Warnings", "Silos", "Machine Lines")
-            items(filters) { filter ->
-                val isSelected = selectedFilter == filter
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) FlameOrange else Slate900)
-                        .border(1.dp, if (isSelected) FlameOrange else Slate800, RoundedCornerShape(8.dp))
-                        .clickable { selectedFilter = filter }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = filter,
-                        color = if (isSelected) Slate950 else Slate400,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-
-        // Alerts List
-        if (filteredAlerts.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Slate900),
-                shape = RoundedCornerShape(14.dp),
-                border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(36.dp))
-                    Text("All Supply Chain & Telemetry Systems Optimal", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("No unresolved alerts for the selected filter.", color = Slate400, fontSize = 12.sp)
-                }
-            }
-        } else {
-            filteredAlerts.forEach { alert ->
-                RedesignedSupplyAlertCard(
-                    alert = alert,
-                    onResolve = { onResolveAlert(alert.id) },
-                    onDispatchRefill = { silo, tonnage -> onDispatchSiloRefill(alert.id, silo, tonnage) },
-                    onScheduleMaintenance = { equip -> onScheduleMaintenance(alert.id, equip) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun AlertSummaryBadge(
-    label: String,
-    count: Int,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(color.copy(alpha = 0.12f))
-            .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-            .padding(vertical = 6.dp, horizontal = 8.dp),
-        contentAlignment = Alignment.Center
+fun HubNodeStatusRow(nodeName: String, statusText: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(Slate850)
+            .padding(8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = "$count", color = color, fontSize = 15.sp, fontWeight = FontWeight.Black)
-            Text(text = label, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(nodeName, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(14.dp))
+            Text(statusText, color = FactoryEmerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
-@Composable
-fun SiloLevelBar(name: String, percent: Int, color: Color, tonnage: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(text = name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            Text(text = tonnage, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-        LinearProgressIndicator(
-            progress = { percent / 100f },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(CircleShape),
-            color = color,
-            trackColor = Slate800
-        )
-    }
-}
-
-@Composable
-fun RedesignedSupplyAlertCard(
-    alert: SupplyAlert,
-    onResolve: () -> Unit,
-    onDispatchRefill: (String, Double) -> Unit,
-    onScheduleMaintenance: (String) -> Unit
-) {
-    val (severityColor, bgGradientStart, icon) = when (alert.severity) {
-        "CRITICAL" -> Triple(DangerCrimson, DangerCrimson.copy(alpha = 0.15f), Icons.Default.ErrorOutline)
-        "WARNING" -> Triple(WarningAmber, WarningAmber.copy(alpha = 0.15f), Icons.Default.WarningAmber)
-        else -> Triple(PrecisionCyan, PrecisionCyan.copy(alpha = 0.15f), Icons.Default.Info)
-    }
-
-    val isSiloAlert = alert.affectedLineOrSilo.contains("Silo", ignoreCase = true)
-    val isMechanicalAlert = alert.affectedLineOrSilo.contains("Line", ignoreCase = true) || alert.title.contains("Blade", ignoreCase = true) || alert.title.contains("Cutter", ignoreCase = true)
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Slate900),
-        shape = RoundedCornerShape(14.dp),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.horizontalGradient(
-                listOf(severityColor.copy(alpha = 0.5f), Slate800)
-            )
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .background(Brush.verticalGradient(listOf(bgGradientStart, Color.Transparent)))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Header Row: Severity Pill, Affected Target Tag, Alert ID
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(severityColor.copy(alpha = 0.2f))
-                            .border(1.dp, severityColor.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(icon, contentDescription = null, tint = severityColor, modifier = Modifier.size(12.dp))
-                            Text(
-                                text = alert.severity,
-                                color = severityColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Slate800)
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = alert.affectedLineOrSilo,
-                            color = PrecisionCyan,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                Text(
-                    text = alert.id,
-                    color = Slate400,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            // Alert Title - High Contrast and Legible
-            Text(
-                text = alert.title,
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 20.sp
-            )
-
-            // Alert Description - Clear readability with generous line height
-            Text(
-                text = alert.description,
-                color = Slate400,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp
-            )
-
-            HorizontalDivider(color = Slate800)
-
-            // Action Buttons Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isSiloAlert) {
-                    Button(
-                        onClick = { onDispatchRefill(alert.affectedLineOrSilo, 5.0) },
-                        colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1.2f)
-                    ) {
-                        Icon(Icons.Default.LocalShipping, contentDescription = null, tint = Slate950, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Dispatch +5T Refill", color = Slate950, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                } else if (isMechanicalAlert) {
-                    Button(
-                        onClick = { onScheduleMaintenance(alert.affectedLineOrSilo) },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrecisionCyan),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1.2f)
-                    ) {
-                        Icon(Icons.Default.Engineering, contentDescription = null, tint = Slate950, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Schedule Crew", color = Slate950, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = onResolve,
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = FactoryEmerald),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Resolve & Clear", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SimulateAnomalyAlertDialog(
-    onDismiss: () -> Unit,
-    onSimulate: (String, String, String, String) -> Unit
-) {
-    val presets = listOf(
-        Triple("Raw Resin Silo #2 Threshold Low", "CPVC K-67 Suspension blend down to 14% (1.8 Tons). Automated supplier purchase order suggested.", "CRITICAL" to "Silo #2 (CPVC)"),
-        Triple("Extruder Barrel #3 Melt Temp Spike", "Extruder Barrel 3 zone 4 heating element reached 204.5°C (+8.5°C above SDR standard limit).", "CRITICAL" to "Extrusion Line #3"),
-        Triple("Line #1 Planetary Cutter Blade Wear", "Vibration sensor detected 18% micro-eccentricity on rotary carbide blade. Scheduled replacement needed.", "WARNING" to "Extrusion Line #1"),
-        Triple("Vacuum Tank #2 Water Pressure Low", "Spray nozzle manifold flow rate reduced to 1.4 Bar. Pump filter backwash required.", "WARNING" to "Extrusion Line #2"),
-        Triple("Silo #1 Refill Delivery Inbound", "Kaneka Bulk Polymer carrier WB-33-E-1092 entered industrial security gate for weighbridge.", "INFO" to "Silo #1 (HDPE)")
-    )
-
-    var selectedPresetIndex by remember { mutableIntStateOf(0) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
-            colors = CardDefaults.cardColors(containerColor = Slate900),
-            shape = RoundedCornerShape(16.dp),
-            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Science, contentDescription = null, tint = FlameOrange, modifier = Modifier.size(20.dp))
-                        Text("Simulate IoT Sensor Anomaly", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Text(
-                    text = "Trigger real-time telemetry events to test automated replenishment pipelines and maintenance scheduling.",
-                    color = Slate400,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    presets.forEachIndexed { index, preset ->
-                        val isSel = selectedPresetIndex == index
-                        val (sev, line) = preset.third
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSel) Slate800 else Slate850)
-                                .border(1.dp, if (isSel) FlameOrange else Slate800, RoundedCornerShape(8.dp))
-                                .clickable { selectedPresetIndex = index }
-                                .padding(10.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(preset.first, color = if (isSel) Color.White else Slate400, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                    Text(sev, color = if (sev == "CRITICAL") DangerCrimson else if (sev == "WARNING") WarningAmber else PrecisionCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                                }
-                                Text("Target: $line", color = Slate400, fontSize = 10.5.sp)
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) {
-                        Text("Cancel", color = Slate400)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            val chosen = presets[selectedPresetIndex]
-                            onSimulate(chosen.first, chosen.second, chosen.third.first, chosen.third.second)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("Fire Simulated Anomaly", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-// -------------------------------------------------------------
-// EXISTING & ENHANCED BANKING / PRODUCT / AUDIT COMPONENTS
-// -------------------------------------------------------------
 @Composable
 fun AdminMetricCard(
     title: String,
@@ -1150,36 +1289,32 @@ fun AdminMetricCard(
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = Slate900),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(title, color = Slate400, fontSize = 11.sp)
-            Text(value, color = accentColor, fontSize = 17.sp, fontWeight = FontWeight.Black)
-            Text(subtitle, color = Slate400, fontSize = 10.sp)
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = Slate400, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            Text(value, color = accentColor, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text(subtitle, color = Slate400, fontSize = 9.sp)
         }
     }
 }
 
 @Composable
-fun AdminProductControlCard(
+fun AdminProductPricingCard(
     product: PipeProduct,
     onQuickPriceEdit: () -> Unit,
-    onQuickStockEdit: () -> Unit,
-    onDirectPriceStep: (Double) -> Unit
+    onQuickStockEdit: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Slate900),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1188,258 +1323,97 @@ fun AdminProductControlCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(product.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("SKU: ${product.sku} • Ø${product.diameterMm}mm • ${product.pressureClass}", color = Slate400, fontSize = 11.sp)
+                    Text("SKU: ${product.sku} • ${product.category}", color = Slate400, fontSize = 11.sp)
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(FlameOrange.copy(alpha = 0.15f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text("₹ ${product.pricePerMeter}/m", color = FlameOrange, fontSize = 14.sp, fontWeight = FontWeight.Black)
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("₹${product.pricePerMeter}/m", color = FlameOrange, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    IconButton(onClick = onQuickPriceEdit, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Edit, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
 
-            // Quick Direct Price Stepper Row
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(Slate850)
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(8.dp)
             ) {
-                Text("Quick Price Step:", color = Slate400, fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = { onDirectPriceStep(-5.0) },
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text("-₹5", fontSize = 11.sp, color = DangerCrimson, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = { onDirectPriceStep(5.0) },
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text("+₹5", fontSize = 11.sp, color = FactoryEmerald, fontWeight = FontWeight.Bold)
-                    }
-                    Button(
-                        onClick = onQuickPriceEdit,
-                        shape = RoundedCornerShape(6.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(12.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Custom", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-
-            // Multi-Hub Stock Breakdown
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Slate950)
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Kgp: ${product.stockKharagpurMain}", color = Color.White, fontSize = 10.5.sp)
-                    Text("Kol: ${product.stockKolkataHub}", color = Color.White, fontSize = 10.5.sp)
-                    Text("Dgp: ${product.stockDurgapurWarehouse}", color = Color.White, fontSize = 10.5.sp)
-                    Text("Slg: ${product.stockSiliguriDepot}", color = Color.White, fontSize = 10.5.sp)
-                }
-
-                HorizontalDivider(color = Slate800, thickness = 1.dp, modifier = Modifier.padding(vertical = 2.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Total System Stock: ${product.totalStock} pcs",
-                        color = if (product.totalStock < 100) WarningAmber else FactoryEmerald,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    OutlinedButton(
-                        onClick = onQuickStockEdit,
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text("Adjust Stock", color = PrecisionCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun AdminAuditLogRow(log: AuditLogEntry) {
-    val dateStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(log.timestamp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(log.details, color = Color.White, fontSize = 11.5.sp)
-            Text("${log.actorName} • $dateStr", color = Slate400, fontSize = 10.sp)
-        }
-        StatusBadge(status = if (log.severity == "CRITICAL") "CRITICAL" else "OPTIMAL")
-    }
-}
-
-@Composable
-fun AdminBankingSection(
-    bankingDetails: EnterpriseBankingDetails,
-    onEditClicked: () -> Unit,
-    onSwitchFutureAccount: () -> Unit,
-    onTestPennyDrop: (Boolean, String, String, String) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Active Primary Settlement Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Slate900),
-            shape = RoundedCornerShape(16.dp),
-            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.AccountBalance, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(24.dp))
-                        Column {
-                            Text("ACTIVE SETTLEMENT TREASURY", color = FactoryEmerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text(bankingDetails.primaryBankName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Button(
-                        onClick = onEditClicked,
-                        colors = ButtonDefaults.buttonColors(containerColor = Slate800),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, tint = FlameOrange, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Edit", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                HorizontalDivider(color = Slate800)
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BankingDetailRow("Beneficiary Name", bankingDetails.primaryAccountHolder)
-                    BankingDetailRow("Account Number", bankingDetails.primaryAccountNumber)
-                    BankingDetailRow("IFSC Code", bankingDetails.primaryIfscCode)
-                    BankingDetailRow("Branch", bankingDetails.primaryBranchName)
-                    BankingDetailRow("Enterprise UPI VPA", bankingDetails.upiId)
-                    BankingDetailRow("Corporate GSTIN", bankingDetails.gstin)
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Slate950)
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Verified, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(16.dp))
-                        Text("Penny Drop Verified (₹1.00 NPCI)", color = FactoryEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Button(
-                        onClick = {
-                            onTestPennyDrop(false, bankingDetails.primaryAccountNumber, bankingDetails.primaryIfscCode, bankingDetails.primaryBankName)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Slate800),
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text("Re-Verify", fontSize = 10.5.sp, color = PrecisionCyan, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // Scheduled Future Settlement Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Slate900),
-            shape = RoundedCornerShape(16.dp),
-            border = CardDefaults.outlinedCardBorder().copy(brush = Brush.horizontalGradient(listOf(FlameOrange.copy(alpha = 0.3f), Slate800)))
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Autorenew, contentDescription = null, tint = FlameOrange, modifier = Modifier.size(22.dp))
-                        Column {
-                            Text("SCHEDULED FUTURE SETTLEMENT ACCOUNT", color = FlameOrange, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text(bankingDetails.futureBankName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BankingDetailRow("Future A/C Number", bankingDetails.futureAccountNumber)
-                    BankingDetailRow("Future IFSC Code", bankingDetails.futureIfscCode)
-                    BankingDetailRow("Branch", bankingDetails.futureBranchName)
-                    BankingDetailRow("Scheduled Cutover Date", bankingDetails.futureScheduledCutoverDate)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Kgp: ${product.stockKharagpurMain}", color = Color.White, fontSize = 10.sp)
+                        Text("Kol: ${product.stockKolkataHub}", color = Color.White, fontSize = 10.sp)
+                        Text("Bas: ${product.stockBasirhatHub}", color = PrecisionCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Dgp: ${product.stockDurgapurWarehouse}", color = Color.White, fontSize = 10.sp)
+                        Text("Slg: ${product.stockSiliguriDepot}", color = Color.White, fontSize = 10.sp)
+                    }
+
+                    HorizontalDivider(color = Slate800, thickness = 1.dp)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Total System Stock: ${product.totalStock} pcs",
+                            color = if (product.totalStock < 100) WarningAmber else FactoryEmerald,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedButton(
+                            onClick = onQuickStockEdit,
+                            shape = RoundedCornerShape(6.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text("Adjust Stock", color = PrecisionCyan, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
+            }
+        }
+    }
+}
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+@Composable
+fun RedesignedSupplyAlertCard(
+    alert: SupplyAlert,
+    onResolve: () -> Unit,
+    onDispatchRefill: (String, Double) -> Unit,
+    onScheduleMaintenance: (String) -> Unit
+) {
+    val severityColor = if (alert.severity == "CRITICAL") DangerCrimson else if (alert.severity == "WARNING") WarningAmber else PrecisionCyan
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Slate900),
+        shape = RoundedCornerShape(12.dp),
+        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(alert.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                StatusBadge(status = alert.severity)
+            }
+            Text(alert.description, color = Slate400, fontSize = 11.sp)
+            Text("Target: ${alert.affectedLineOrSilo}", color = PrecisionCyan, fontSize = 10.5.sp)
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                OutlinedButton(
+                    onClick = onResolve,
+                    shape = RoundedCornerShape(6.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Button(
-                        onClick = {
-                            onTestPennyDrop(true, bankingDetails.futureAccountNumber, bankingDetails.futureIfscCode, bankingDetails.futureBankName)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Slate800),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Payment, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Test Penny Drop", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Button(
-                        onClick = onSwitchFutureAccount,
-                        colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.SwapHoriz, contentDescription = null, tint = Slate950, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Switch Account Now", color = Slate950, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Text("Resolve", color = FactoryEmerald, fontSize = 11.sp)
                 }
             }
         }
@@ -1453,8 +1427,8 @@ fun BankingDetailRow(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = Slate400, fontSize = 11.5.sp)
-        Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = Slate400, fontSize = 11.sp)
+        Text(value, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -1480,20 +1454,8 @@ fun BatchPriceAdjustmentDialog(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = "Batch Catalog Price Adjustment",
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("Batch Catalog Price Adjustment", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
 
-                Text(
-                    text = "Apply uniform percentage inflation or discount adjustment across target pipe catalog SKUs.",
-                    color = Slate400,
-                    fontSize = 12.sp
-                )
-
-                // Category Selector
                 ExposedDropdownMenuBox(
                     expanded = expanded,
                     onExpandedChange = { expanded = it }
@@ -1505,12 +1467,7 @@ fun BatchPriceAdjustmentDialog(
                         label = { Text("Target Category") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = FlameOrange,
-                            unfocusedBorderColor = Slate700,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White),
                         shape = RoundedCornerShape(8.dp)
                     )
                     ExposedDropdownMenu(
@@ -1529,7 +1486,6 @@ fun BatchPriceAdjustmentDialog(
                     }
                 }
 
-                // Delta percentage slider
                 Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1548,17 +1504,11 @@ fun BatchPriceAdjustmentDialog(
                         onValueChange = { percentageDelta = it.toDouble() },
                         valueRange = -20f..30f,
                         steps = 50,
-                        colors = SliderDefaults.colors(
-                            thumbColor = FlameOrange,
-                            activeTrackColor = FlameOrange
-                        )
+                        colors = SliderDefaults.colors(thumbColor = FlameOrange, activeTrackColor = FlameOrange)
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) {
                         Text("Cancel", color = Slate400)
                     }
@@ -1584,9 +1534,8 @@ fun StockTransferDialog(
     onTransfer: (String, String, String, Int) -> Unit
 ) {
     var selectedProduct by remember { mutableStateOf(products.firstOrNull()) }
-    val branches = listOf("Kharagpur Plant", "Kolkata Hub", "Durgapur Warehouse", "Siliguri Depot")
     var fromBranch by remember { mutableStateOf("Kharagpur Plant") }
-    var toBranch by remember { mutableStateOf("Kolkata Hub") }
+    var toBranch by remember { mutableStateOf("Basirhat Hub") }
     var quantityText by remember { mutableStateOf("50") }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -1612,19 +1561,11 @@ fun StockTransferDialog(
                     label = { Text("Transfer Quantity (pcs)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White),
                     shape = RoundedCornerShape(8.dp)
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) {
                         Text("Cancel", color = Slate400)
                     }
@@ -1662,10 +1603,7 @@ fun AdminEditPriceDialog(
             shape = RoundedCornerShape(16.dp),
             border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Edit Catalog Unit Price", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(product.name, color = FlameOrange, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
 
@@ -1675,19 +1613,11 @@ fun AdminEditPriceDialog(
                     label = { Text("Price per Meter (₹)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White),
                     shape = RoundedCornerShape(8.dp)
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) {
                         Text("Cancel", color = Slate400)
                     }
@@ -1712,10 +1642,11 @@ fun AdminEditPriceDialog(
 fun AdminEditStockDialog(
     product: PipeProduct,
     onDismiss: () -> Unit,
-    onSave: (Int, Int, Int, Int) -> Unit
+    onSave: (Int, Int, Int, Int, Int) -> Unit
 ) {
     var kgpText by remember { mutableStateOf(product.stockKharagpurMain.toString()) }
     var kolText by remember { mutableStateOf(product.stockKolkataHub.toString()) }
+    var basText by remember { mutableStateOf(product.stockBasirhatHub.toString()) }
     var dgpText by remember { mutableStateOf(product.stockDurgapurWarehouse.toString()) }
     var slgText by remember { mutableStateOf(product.stockSiliguriDepot.toString()) }
 
@@ -1726,12 +1657,9 @@ fun AdminEditStockDialog(
             shape = RoundedCornerShape(16.dp),
             border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Adjust Regional Hub Inventory", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(product.name, color = PrecisionCyan, fontSize = 12.5.sp)
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Adjust Regional Hub Stock", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(product.name, color = PrecisionCyan, fontSize = 12.sp)
 
                 OutlinedTextField(
                     value = kgpText,
@@ -1739,13 +1667,7 @@ fun AdminEditStockDialog(
                     label = { Text("Kharagpur Main Plant (pcs)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
 
                 OutlinedTextField(
@@ -1754,13 +1676,16 @@ fun AdminEditStockDialog(
                     label = { Text("Kolkata North Hub (pcs)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                )
+
+                OutlinedTextField(
+                    value = basText,
+                    onValueChange = { basText = it },
+                    label = { Text("Basirhat Hub (pcs)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
 
                 OutlinedTextField(
@@ -1769,13 +1694,7 @@ fun AdminEditStockDialog(
                     label = { Text("Durgapur Warehouse (pcs)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
 
                 OutlinedTextField(
@@ -1784,19 +1703,10 @@ fun AdminEditStockDialog(
                     label = { Text("Siliguri Depot (pcs)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) {
                         Text("Cancel", color = Slate400)
                     }
@@ -1805,9 +1715,10 @@ fun AdminEditStockDialog(
                         onClick = {
                             val kgp = kgpText.toIntOrNull() ?: product.stockKharagpurMain
                             val kol = kolText.toIntOrNull() ?: product.stockKolkataHub
+                            val bas = basText.toIntOrNull() ?: product.stockBasirhatHub
                             val dgp = dgpText.toIntOrNull() ?: product.stockDurgapurWarehouse
                             val slg = slgText.toIntOrNull() ?: product.stockSiliguriDepot
-                            onSave(kgp, kol, dgp, slg)
+                            onSave(kgp, kol, bas, dgp, slg)
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
                         shape = RoundedCornerShape(8.dp)
@@ -1841,24 +1752,15 @@ fun EditBankingDetailsDialog(
             shape = RoundedCornerShape(16.dp),
             border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Edit Corporate Settlement Details", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Edit Primary Settlement Banking", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
 
                 OutlinedTextField(
                     value = bankName,
                     onValueChange = { bankName = it },
                     label = { Text("Primary Bank Name") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
 
                 OutlinedTextField(
@@ -1866,13 +1768,7 @@ fun EditBankingDetailsDialog(
                     onValueChange = { acHolder = it },
                     label = { Text("Account Holder / Beneficiary") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
 
                 OutlinedTextField(
@@ -1880,13 +1776,7 @@ fun EditBankingDetailsDialog(
                     onValueChange = { acNum = it },
                     label = { Text("Current Account Number") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
 
                 OutlinedTextField(
@@ -1894,13 +1784,7 @@ fun EditBankingDetailsDialog(
                     onValueChange = { ifsc = it },
                     label = { Text("IFSC Code") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
 
                 OutlinedTextField(
@@ -1908,19 +1792,10 @@ fun EditBankingDetailsDialog(
                     onValueChange = { upi = it },
                     label = { Text("Enterprise UPI VPA") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameOrange,
-                        unfocusedBorderColor = Slate700,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FlameOrange, unfocusedBorderColor = Slate700, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) {
                         Text("Cancel", color = Slate400)
                     }
@@ -1959,8 +1834,6 @@ fun PennyDropVerificationDialog(
     onDismiss: () -> Unit,
     onVerifyConfirmed: () -> Unit
 ) {
-    var isVerifying by remember { mutableStateOf(false) }
-
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(8.dp),
@@ -1968,20 +1841,16 @@ fun PennyDropVerificationDialog(
             shape = RoundedCornerShape(16.dp),
             border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Verified, contentDescription = null, tint = FactoryEmerald, modifier = Modifier.size(24.dp))
                     Text("NPCI Penny Drop Verification (₹1.00)", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Text(
-                    text = "A live ₹1.00 IMPS penny test will be transferred to verify title match and automated settlement authorization for $bankName.",
+                    text = "A live ₹1.00 IMPS penny test will verify beneficiary title match and automated settlement authorization for $bankName.",
                     color = Slate400,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
+                    fontSize = 12.sp
                 )
 
                 Column(
@@ -1997,27 +1866,13 @@ fun PennyDropVerificationDialog(
                     Text("IFSC: $ifscCode", color = PrecisionCyan, fontSize = 11.5.sp)
                 }
 
-                if (isVerifying) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Transmitting ₹1.00 NPCI IMPS Rail...", color = FlameOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) {
                         Text("Close", color = Slate400)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            isVerifying = true
                             onVerifyConfirmed()
                             onDismiss()
                         },
@@ -2033,77 +1888,59 @@ fun PennyDropVerificationDialog(
 }
 
 @Composable
-fun WebsiteShowcaseDialog(
-    products: List<PipeProduct>,
-    bankingDetails: EnterpriseBankingDetails,
-    onDismiss: () -> Unit
+fun SimulateAnomalyAlertDialog(
+    onDismiss: () -> Unit,
+    onSimulate: (String, String, String, String) -> Unit
 ) {
+    val presets = listOf(
+        Triple("Raw Resin Silo #2 Threshold Low", "CPVC K-67 Suspension blend down to 14% (1.8 Tons). Automated supplier purchase order suggested.", "CRITICAL" to "Silo #2 (CPVC)"),
+        Triple("Extruder Barrel #3 Melt Temp Spike", "Extruder Barrel 3 zone 4 heating element reached 204.5°C (+8.5°C above SDR standard limit).", "CRITICAL" to "Extrusion Line #3"),
+        Triple("Line #1 Planetary Cutter Blade Wear", "Vibration sensor detected 18% micro-eccentricity on rotary carbide blade.", "WARNING" to "Extrusion Line #1")
+    )
+    var selectedPresetIndex by remember { mutableIntStateOf(0) }
+
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
-            colors = CardDefaults.cardColors(containerColor = Slate950),
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            colors = CardDefaults.cardColors(containerColor = Slate900),
             shape = RoundedCornerShape(16.dp),
-            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(FlameOrange))
+            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Language, contentDescription = null, tint = PrecisionCyan, modifier = Modifier.size(20.dp))
-                        Text("karmakarenterprise.com (Live B2B Preview)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = Slate400)
-                    }
-                }
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Simulate Sensor Anomaly", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
 
-                HorizontalDivider(color = Slate800)
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Slate900)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("KARMAKAR ENTERPRISE PVT LTD", color = FlameOrange, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                    Text("India's Premier HDPE, CPVC & UPVC Extrusion Manufacturer", color = Color.White, fontSize = 11.5.sp)
-                    Text("Kharagpur Industrial Park, Paschim Medinipur, West Bengal - 721301", color = Slate400, fontSize = 10.5.sp)
-
-                    HorizontalDivider(color = Slate800)
-
-                    Text("LIVE B2B CATALOG & REAL-TIME PRICING", color = PrecisionCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    products.take(4).forEach { p ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(p.name, color = Color.White, fontSize = 11.sp)
-                            Text("₹${p.pricePerMeter}/m", color = FlameOrange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                presets.forEachIndexed { index, preset ->
+                    val isSel = selectedPresetIndex == index
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSel) Slate800 else Slate850)
+                            .clickable { selectedPresetIndex = index }
+                            .padding(8.dp)
+                    ) {
+                        Column {
+                            Text(preset.first, color = if (isSel) Color.White else Slate400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Target: ${preset.third.second}", color = Slate400, fontSize = 10.sp)
                         }
                     }
-
-                    HorizontalDivider(color = Slate800)
-
-                    Text("OFFICIAL SETTLEMENT BANKING", color = FactoryEmerald, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text("${bankingDetails.primaryBankName} • A/C: ${bankingDetails.primaryAccountNumber}", color = Slate400, fontSize = 10.5.sp)
-                    Text("UPI: ${bankingDetails.upiId} • GST: ${bankingDetails.gstin}", color = Slate400, fontSize = 10.5.sp)
                 }
 
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Done Viewing Showcase", fontWeight = FontWeight.Bold, color = Slate950)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) {
+                        Text("Cancel", color = Slate400)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val chosen = presets[selectedPresetIndex]
+                            onSimulate(chosen.first, chosen.second, chosen.third.first, chosen.third.second)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Fire Alert", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

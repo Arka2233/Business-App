@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.local.AppDatabase
+import com.example.data.local.populateInitialData
 import com.example.data.model.AuditLogEntry
 import com.example.data.model.CustomerOrder
 import com.example.data.model.ExtrusionBatch
@@ -35,17 +36,18 @@ class KarmakarRepository(private val db: AppDatabase) {
         id: String,
         kharagpur: Int,
         kolkata: Int,
+        basirhat: Int,
         durgapur: Int,
         siliguri: Int,
         actor: String
     ) {
-        db.productDao().updateProductStock(id, kharagpur, kolkata, durgapur, siliguri)
+        db.productDao().updateProductStock(id, kharagpur, kolkata, basirhat, durgapur, siliguri)
         db.auditDao().insertAuditLog(
             AuditLogEntry(
                 actorName = actor,
                 role = "INVENTORY_MANAGER",
                 actionType = "STOCK_ADJUSTMENT",
-                details = "Adjusted stock for $id across 4 branches (Total: ${kharagpur + kolkata + durgapur + siliguri} pcs)",
+                details = "Adjusted stock for $id across 5 branches (Total: ${kharagpur + kolkata + basirhat + durgapur + siliguri} pcs)",
                 severity = "INFO"
             )
         )
@@ -131,6 +133,49 @@ class KarmakarRepository(private val db: AppDatabase) {
                 severity = "INFO"
             )
         )
+    }
+
+    suspend fun insertSalarySlip(slip: SalarySlip, actor: String) {
+        db.salarySlipDao().insertSalarySlip(slip)
+        db.auditDao().insertAuditLog(
+            AuditLogEntry(
+                actorName = actor,
+                role = "ADMIN",
+                actionType = "SALARY_DISBURSED",
+                details = "Disbursed salary slip ${slip.slipId} to ${slip.employeeName} (${slip.plantBranch}) for ₹${slip.netSalaryPayable} via ${slip.paymentUtr}",
+                severity = "INFO"
+            )
+        )
+    }
+
+    suspend fun updateSalarySlipStatus(slipId: String, status: String, utr: String, actor: String) {
+        db.salarySlipDao().updateSalarySlipStatus(slipId, status, utr)
+        db.auditDao().insertAuditLog(
+            AuditLogEntry(
+                actorName = actor,
+                role = "ADMIN",
+                actionType = "SALARY_STATUS_UPDATE",
+                details = "Updated salary slip $slipId to status: $status with UTR: $utr",
+                severity = "INFO"
+            )
+        )
+    }
+
+    suspend fun deleteSalarySlip(slipId: String, actor: String) {
+        db.salarySlipDao().deleteSalarySlip(slipId)
+        db.auditDao().insertAuditLog(
+            AuditLogEntry(
+                actorName = actor,
+                role = "ADMIN",
+                actionType = "SALARY_SLIP_REVOKED",
+                details = "Revoked salary slip $slipId",
+                severity = "WARNING"
+            )
+        )
+    }
+
+    suspend fun resetAndSeedDatabase() {
+        populateInitialData(db)
     }
 
     suspend fun insertAuditLog(log: AuditLogEntry) {

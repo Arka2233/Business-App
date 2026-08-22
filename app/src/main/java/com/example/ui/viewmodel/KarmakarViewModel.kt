@@ -5,20 +5,7 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
-import com.example.data.model.AuditLogEntry
-import com.example.data.model.BottleneckStage
-import com.example.data.model.CartItem
-import com.example.data.model.CustomerOrder
-import com.example.data.model.EnterpriseBankingDetails
-import com.example.data.model.ExtrusionBatch
-import com.example.data.model.Permission
-import com.example.data.model.PipeProduct
-import com.example.data.model.SalarySlip
-import com.example.data.model.SalesInvoice
-import com.example.data.model.SupplyAlert
-import com.example.data.model.ThirdPartyApiStatus
-import com.example.data.model.User
-import com.example.data.model.UserRole
+import com.example.data.model.*
 import com.example.data.remote.GeminiIndustrialAssistant
 import com.example.data.repository.KarmakarRepository
 import com.example.utils.PdfExporter
@@ -31,6 +18,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
@@ -119,6 +108,20 @@ class KarmakarViewModel(application: Application) : AndroidViewModel(application
             branch = "Kolkata Metro Site Pier 142",
             permissions = listOf(
                 Permission.CUSTOMER_PURCHASE
+            )
+        ),
+        User(
+            id = "USR-07",
+            username = "logistics_basirhat",
+            fullName = "Souvik Ghosh",
+            email = "souvik.basirhat@karmakarpipes.com",
+            role = UserRole.SALES_STAFF,
+            branch = "Basirhat Hub",
+            permissions = listOf(
+                Permission.VIEW_DASHBOARD,
+                Permission.OPERATE_POS,
+                Permission.MANAGE_STOCK,
+                Permission.EXPORT_PDF
             )
         )
     )
@@ -417,12 +420,18 @@ class KarmakarViewModel(application: Application) : AndroidViewModel(application
         productId: String,
         kharagpur: Int,
         kolkata: Int,
+        basirhat: Int,
         durgapur: Int,
         siliguri: Int
     ) {
         viewModelScope.launch(Dispatchers.IO) {
-            repository.updateProductStock(productId, kharagpur, kolkata, durgapur, siliguri, _currentUser.value?.fullName ?: "Inventory Manager")
+            repository.updateProductStock(productId, kharagpur, kolkata, basirhat, durgapur, siliguri, _currentUser.value?.fullName ?: "Inventory Manager")
         }
+    }
+
+    fun updateUserBranch(newBranch: String) {
+        _currentUser.value = _currentUser.value?.copy(branch = newBranch)
+        _posBranch.value = newBranch
     }
 
     fun createNewProduct(product: PipeProduct) {
@@ -869,12 +878,14 @@ class KarmakarViewModel(application: Application) : AndroidViewModel(application
             val product = products.value.find { it.id == productId } ?: return@launch
             var kharagpur = product.stockKharagpurMain
             var kolkata = product.stockKolkataHub
+            var basirhat = product.stockBasirhatHub
             var durgapur = product.stockDurgapurWarehouse
             var siliguri = product.stockSiliguriDepot
 
             // Deduct from source
             when {
                 fromBranch.contains("Kharagpur", ignoreCase = true) -> kharagpur = (kharagpur - qty).coerceAtLeast(0)
+                fromBranch.contains("Basirhat", ignoreCase = true) -> basirhat = (basirhat - qty).coerceAtLeast(0)
                 fromBranch.contains("Kolkata", ignoreCase = true) -> kolkata = (kolkata - qty).coerceAtLeast(0)
                 fromBranch.contains("Durgapur", ignoreCase = true) -> durgapur = (durgapur - qty).coerceAtLeast(0)
                 fromBranch.contains("Siliguri", ignoreCase = true) -> siliguri = (siliguri - qty).coerceAtLeast(0)
@@ -883,12 +894,13 @@ class KarmakarViewModel(application: Application) : AndroidViewModel(application
             // Add to destination
             when {
                 toBranch.contains("Kharagpur", ignoreCase = true) -> kharagpur += qty
+                toBranch.contains("Basirhat", ignoreCase = true) -> basirhat += qty
                 toBranch.contains("Kolkata", ignoreCase = true) -> kolkata += qty
                 toBranch.contains("Durgapur", ignoreCase = true) -> durgapur += qty
                 toBranch.contains("Siliguri", ignoreCase = true) -> siliguri += qty
             }
 
-            repository.updateProductStock(productId, kharagpur, kolkata, durgapur, siliguri, _currentUser.value?.fullName ?: "Admin")
+            repository.updateProductStock(productId, kharagpur, kolkata, basirhat, durgapur, siliguri, _currentUser.value?.fullName ?: "Admin")
             repository.insertAuditLog(
                 AuditLogEntry(
                     actorName = _currentUser.value?.fullName ?: "Admin",
@@ -901,12 +913,22 @@ class KarmakarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun transferStockBetweenHubs(productId: String, fromBranch: String, toBranch: String, qty: Int) {
+        transferStockBetweenBranches(productId, fromBranch, toBranch, qty)
+    }
+
+    fun updateProductHubStock(productId: String, kharagpur: Int, kolkata: Int, basirhat: Int, durgapur: Int, siliguri: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateProductStock(productId, kharagpur, kolkata, basirhat, durgapur, siliguri, _currentUser.value?.fullName ?: "Admin")
+        }
+    }
+
     // AI Industrial Assistant & Voice Chatbot
     private val _chatMessages = MutableStateFlow<List<ChatMessage>>(
         listOf(
             ChatMessage(
                 sender = "AI",
-                text = "Namaste! I am your **Karmakar Enterprise AI Industrial Assistant**.\n\nYou can ask me via text or voice about:\n• **Pipe Specs & SDR Calculations** (HDPE IS 4984, CPVC ASTM D2846, UPVC, PPR)\n• **Real-Time Factory Stock & Pricing** in ₹ INR across all 4 hubs\n• **Extrusion Line Troubleshooting** (melt temperature, ovality, burst tests)\n• **GST Billing (HSN 3917)** & Customer Invoice dispatch\n\nHow may I assist your operations today?"
+                text = "Namaste! I am your **Karmakar Enterprise AI Industrial Assistant**.\n\nYou can ask me via text or voice about:\n• **Pipe Specs & SDR Calculations** (HDPE IS 4984, CPVC ASTM D2846, UPVC, PPR)\n• **Real-Time Factory Stock & Pricing** in ₹ INR across all 5 hubs (Kharagpur, Kolkata, Basirhat, Durgapur, Siliguri)\n• **Extrusion Line Troubleshooting** (melt temperature, ovality, burst tests)\n• **GST Billing (HSN 3917)** & Customer Invoice dispatch\n\nHow may I assist your operations today?"
             )
         )
     )
@@ -1078,6 +1100,461 @@ class KarmakarViewModel(application: Application) : AndroidViewModel(application
                     severity = severity
                 )
             )
+        }
+    }
+
+    // Cross-Hub Distributed Transaction Sync Records
+    private val _crossHubTransactions = MutableStateFlow<List<CrossHubTransactionRecord>>(
+        listOf(
+            CrossHubTransactionRecord(
+                id = "TXN-SYNC-901",
+                timestamp = System.currentTimeMillis() - 1000 * 60 * 25,
+                transactionType = "SALES_INVOICE",
+                originBranch = "Basirhat Hub",
+                amount = 226104.0,
+                referenceCode = "INV-KE-2026-1048",
+                description = "Municipal Water Supply Order • Kolkata MC (200 pcs CPVC + 80 pcs SWR)",
+                syncStatus = "REPLICATED (5/5 Hubs)",
+                replicationHash = "SHA256:7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069"
+            ),
+            CrossHubTransactionRecord(
+                id = "TXN-SYNC-902",
+                timestamp = System.currentTimeMillis() - 1000 * 60 * 65,
+                transactionType = "SALARY_PAYROLL",
+                originBranch = "Kharagpur Main Extrusion Plant",
+                amount = 95500.0,
+                referenceCode = "SLIP-2026-07-KE102",
+                description = "Monthly Production Lead Salary • S. Karmakar (Direct HDFC Credit)",
+                syncStatus = "REPLICATED (5/5 Hubs)",
+                replicationHash = "SHA256:9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72"
+            ),
+            CrossHubTransactionRecord(
+                id = "TXN-SYNC-903",
+                timestamp = System.currentTimeMillis() - 1000 * 60 * 120,
+                transactionType = "STOCK_TRANSFER",
+                originBranch = "Kharagpur Main Extrusion Plant",
+                amount = 72500.0,
+                referenceCode = "TRF-KGP-BAS-441",
+                description = "Inter-Hub Stock Transfer (50 pcs CPVC 25mm -> Basirhat Hub)",
+                syncStatus = "REPLICATED (5/5 Hubs)",
+                replicationHash = "SHA256:1a84f3c9e0182d83b5d28cf5008064b281f9b3b890a9446d610ec1f2ec4f1345"
+            ),
+            CrossHubTransactionRecord(
+                id = "TXN-SYNC-904",
+                timestamp = System.currentTimeMillis() - 1000 * 60 * 240,
+                transactionType = "POS_COUNTER_RECEIPT",
+                originBranch = "Kolkata North Distribution Hub",
+                amount = 659612.0,
+                referenceCode = "INV-KE-2026-1049",
+                description = "Metro Line 6 Infra Contract • Larsen & Toubro Infrastructure (350 pcs MegaDuct)",
+                syncStatus = "REPLICATED (5/5 Hubs)",
+                replicationHash = "SHA256:c3ab8ff13720e8ad9047dd39466b3c8974e592c2fa383d4a3960714caef0c4f2"
+            )
+        )
+    )
+    val crossHubTransactions: StateFlow<List<CrossHubTransactionRecord>> = _crossHubTransactions.asStateFlow()
+
+    // Future Bank Accounts Master Registry
+    private val _futureBankAccounts = MutableStateFlow<List<FutureBankAccount>>(
+        listOf(
+            FutureBankAccount(
+                id = "FBNK-SBI-01",
+                bankName = "State Bank of India (Industrial Corporate)",
+                accountNumber = "389201948201",
+                ifscCode = "SBIN0001234",
+                branchName = "Kolkata Commercial Head Branch",
+                accountType = "Corporate Current",
+                upiId = "karmakar.enterprise@sbi",
+                effectiveDate = "15 Sep 2026",
+                isPennyDropVerified = true,
+                verifiedBeneficiaryName = "KARMAKAR ENTERPRISE PRIVATE LIMITED",
+                verifiedUtr = "UTR-NPCI-2026-9918234",
+                purpose = "Staff Salary Disbursement & Plant Capex",
+                isPrimary = false
+            ),
+            FutureBankAccount(
+                id = "FBNK-HDFC-02",
+                bankName = "HDFC Bank Corporate Banking",
+                accountNumber = "50200088921345",
+                ifscCode = "HDFC0000128",
+                branchName = "Kharagpur Station Road Branch",
+                accountType = "Payroll Escrow",
+                upiId = "karmakar.payroll@hdfcbank",
+                effectiveDate = "01 Oct 2026",
+                isPennyDropVerified = true,
+                verifiedBeneficiaryName = "KARMAKAR ENTERPRISE PRIVATE LIMITED",
+                verifiedUtr = "UTR-NPCI-2026-8812903",
+                purpose = "Direct Salary Deposit & Contractor Retainers",
+                isPrimary = false
+            ),
+            FutureBankAccount(
+                id = "FBNK-AXIS-03",
+                bankName = "Axis Bank Commercial Treasury",
+                accountNumber = "920020058821901",
+                ifscCode = "UTIB0000452",
+                branchName = "Basirhat Commercial Branch",
+                accountType = "Cash Credit (CC)",
+                upiId = "karmakar.basirhat@axisbank",
+                effectiveDate = "01 Nov 2026",
+                isPennyDropVerified = false,
+                verifiedBeneficiaryName = "KARMAKAR ENTERPRISE PRIVATE LIMITED",
+                verifiedUtr = "",
+                purpose = "Hub Logistics Inward & Raw Polymer LC",
+                isPrimary = false
+            )
+        )
+    )
+    val futureBankAccounts: StateFlow<List<FutureBankAccount>> = _futureBankAccounts.asStateFlow()
+
+    // Employee Self-Help Portal State
+    private val _leaveRequests = MutableStateFlow<List<EmployeeLeaveRequest>>(
+        listOf(
+            EmployeeLeaveRequest(
+                id = "LV-2026-881",
+                employeeId = "EMP-KE-205",
+                employeeName = "Rajesh Mondal",
+                leaveType = "Privilege Leave",
+                startDate = "28 Aug 2026",
+                endDate = "30 Aug 2026",
+                daysCount = 3,
+                reason = "Family occasion in Midnapore",
+                status = "APPROVED",
+                appliedOn = "20 Aug 2026"
+            ),
+            EmployeeLeaveRequest(
+                id = "LV-2026-882",
+                employeeId = "EMP-KE-102",
+                employeeName = "Subhashish Karmakar",
+                leaveType = "Safety Comp-off",
+                startDate = "02 Sep 2026",
+                endDate = "02 Sep 2026",
+                daysCount = 1,
+                reason = "Night maintenance shift compensatory leave",
+                status = "APPROVED",
+                appliedOn = "21 Aug 2026"
+            )
+        )
+    )
+    val leaveRequests: StateFlow<List<EmployeeLeaveRequest>> = _leaveRequests.asStateFlow()
+
+    private val _expenseClaims = MutableStateFlow<List<EmployeeExpenseClaim>>(
+        listOf(
+            EmployeeExpenseClaim(
+                id = "CLM-2026-441",
+                employeeId = "EMP-KE-205",
+                employeeName = "Rajesh Mondal",
+                claimType = "Plant Shift Travel",
+                amount = 1850.0,
+                billDate = "18 Aug 2026",
+                description = "Emergency overnight line #2 extruder breakdown support travel",
+                status = "APPROVED & CREDITED",
+                refNumber = "EXP-REF-99214"
+            ),
+            EmployeeExpenseClaim(
+                id = "CLM-2026-442",
+                employeeId = "EMP-KE-308",
+                employeeName = "Souvik Ghosh",
+                claimType = "Safety Gear & Tools",
+                amount = 2400.0,
+                billDate = "19 Aug 2026",
+                description = "Industrial heat resistant gloves & safety boots for Basirhat hub depot",
+                status = "APPROVED & CREDITED",
+                refNumber = "EXP-REF-99215"
+            )
+        )
+    )
+    val expenseClaims: StateFlow<List<EmployeeExpenseClaim>> = _expenseClaims.asStateFlow()
+
+    private val _employeeShiftRoster = MutableStateFlow("Shift A (06:00 AM - 02:00 PM)")
+    val employeeShiftRoster: StateFlow<String> = _employeeShiftRoster.asStateFlow()
+
+    fun updateEmployeeShiftRoster(newShift: String) {
+        _employeeShiftRoster.value = newShift
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Staff",
+                    role = "EMPLOYEE_SELF_HELP",
+                    actionType = "SHIFT_SWAP_REQUESTED",
+                    details = "Requested shift roster adjustment to: $newShift",
+                    severity = "INFO"
+                )
+            )
+        }
+    }
+
+    fun submitLeaveRequest(request: EmployeeLeaveRequest) {
+        _leaveRequests.value = listOf(request) + _leaveRequests.value
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = request.employeeName,
+                    role = "EMPLOYEE",
+                    actionType = "LEAVE_APPLICATION_SUBMITTED",
+                    details = "Submitted ${request.leaveType} for ${request.daysCount} days (${request.startDate} to ${request.endDate}). Reason: ${request.reason}",
+                    severity = "INFO"
+                )
+            )
+        }
+    }
+
+    fun submitExpenseClaim(claim: EmployeeExpenseClaim) {
+        _expenseClaims.value = listOf(claim) + _expenseClaims.value
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = claim.employeeName,
+                    role = "EMPLOYEE",
+                    actionType = "EXPENSE_CLAIM_SUBMITTED",
+                    details = "Submitted ${claim.claimType} claim for ₹${claim.amount} (${claim.description})",
+                    severity = "INFO"
+                )
+            )
+        }
+    }
+
+    // Full Administrator Control: Give / Disburse Salary to Employee
+    fun disburseSalary(slip: SalarySlip, onComplete: () -> Unit = {}) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertSalarySlip(slip, _currentUser.value?.fullName ?: "Admin (A. Karmakar)")
+            
+            // Mirror transaction to cross-hub ledger
+            val syncRecord = CrossHubTransactionRecord(
+                id = "TXN-SYNC-${(1000..9999).random()}",
+                transactionType = "SALARY_PAYROLL",
+                originBranch = slip.plantBranch,
+                amount = slip.netSalaryPayable,
+                referenceCode = slip.slipId,
+                description = "Disbursed Salary to ${slip.employeeName} (${slip.designation}) for ${slip.monthYear} via ${slip.paymentUtr}",
+                syncStatus = "REPLICATED (5/5 Hubs)",
+                replicationHash = "SHA256:" + UUID.randomUUID().toString().replace("-", "")
+            )
+            _crossHubTransactions.value = listOf(syncRecord) + _crossHubTransactions.value
+            
+            onComplete()
+        }
+    }
+
+    fun deleteSalarySlip(slipId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteSalarySlip(slipId, _currentUser.value?.fullName ?: "Admin")
+        }
+    }
+
+    fun updateSalarySlipStatus(slipId: String, status: String, utr: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateSalarySlipStatus(slipId, status, utr, _currentUser.value?.fullName ?: "Admin")
+        }
+    }
+
+    fun bulkDisbursePendingPayroll(monthYear: String, onComplete: (Int) -> Unit = {}) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val demoStaff = availableDemoUsers.filter { it.role != UserRole.CUSTOMER }
+            var count = 0
+            demoStaff.forEachIndexed { index, user ->
+                val base = when (user.role) {
+                    UserRole.ADMIN -> 85000.0
+                    UserRole.FACTORY_MANAGER -> 65000.0
+                    UserRole.PLANT_ENGINEER -> 55000.0
+                    UserRole.SALES_STAFF -> 42000.0
+                    UserRole.EMPLOYEE -> 32000.0
+                    else -> 30000.0
+                }
+                val da = base * 0.20
+                val hra = base * 0.30
+                val ot = 3500.0 + (index * 600)
+                val pf = base * 0.12
+                val esi = if (base < 21000) base * 0.0075 else 0.0
+                val pt = 200.0
+                val net = (base + da + hra + ot) - (pf + esi + pt)
+                val utr = "UTR-CORP-${(100000..999999).random()}"
+
+                val slip = SalarySlip(
+                    slipId = "SLIP-${monthYear.replace(" ", "-")}-${user.id.takeLast(4)}",
+                    employeeId = user.id,
+                    employeeName = user.fullName,
+                    designation = user.role.displayName,
+                    department = when (user.role) {
+                        UserRole.ADMIN -> "Executive Management"
+                        UserRole.FACTORY_MANAGER -> "Plant Operations"
+                        UserRole.PLANT_ENGINEER -> "Extrusion Engineering"
+                        UserRole.SALES_STAFF -> "Commercial Sales & Logistics"
+                        UserRole.EMPLOYEE -> "Extrusion Bay Line"
+                        else -> "Operations"
+                    },
+                    monthYear = monthYear,
+                    workingDays = 26,
+                    overtimeHours = 12.0 + (index * 2),
+                    basicPay = base,
+                    dearnessAllowance = da,
+                    hra = hra,
+                    overtimeBonus = ot,
+                    pfDeduction = pf,
+                    esiDeduction = esi,
+                    professionalTax = pt,
+                    netSalaryPayable = net,
+                    bankAccountMasked = "Corporate Disbursement Bank - ****${(1000..9999).random()}",
+                    paymentDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date()),
+                    slipStatus = "DISBURSED (Direct Deposit)",
+                    plantBranch = user.branch,
+                    paymentUtr = utr,
+                    disbursedBy = _currentUser.value?.fullName ?: "Admin (A. Karmakar)"
+                )
+                repository.insertSalarySlip(slip, _currentUser.value?.fullName ?: "Admin")
+                count++
+            }
+
+            // Sync with cross-hub distributed transactions
+            replicateAllTransactionsAcrossHubs()
+            onComplete(count)
+        }
+    }
+
+    // Cross-Plant & Hub Distributed Transaction Synchronization
+    fun replicateAllTransactionsAcrossHubs() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val invoiceList = invoices.value
+            val slips = salarySlips.value
+            val orderList = orders.value
+            
+            val newSyncRecords = mutableListOf<CrossHubTransactionRecord>()
+            
+            invoiceList.take(6).forEach { inv ->
+                newSyncRecords.add(
+                    CrossHubTransactionRecord(
+                        id = "TXN-INV-${inv.invoiceNumber}",
+                        timestamp = inv.timestamp,
+                        transactionType = "SALES_INVOICE",
+                        originBranch = inv.branchName,
+                        amount = inv.grandTotal,
+                        referenceCode = inv.invoiceNumber,
+                        description = "GST Invoice for ${inv.customerName} (${inv.itemsJson.take(45)}...)",
+                        syncStatus = "REPLICATED (5/5 Hubs)",
+                        replicationHash = "SHA256:" + UUID.randomUUID().toString().replace("-", "")
+                    )
+                )
+            }
+            
+            slips.take(6).forEach { slip ->
+                newSyncRecords.add(
+                    CrossHubTransactionRecord(
+                        id = "TXN-SAL-${slip.slipId}",
+                        timestamp = System.currentTimeMillis() - (1000 * 60 * 60 * 12),
+                        transactionType = "SALARY_PAYROLL",
+                        originBranch = slip.plantBranch,
+                        amount = slip.netSalaryPayable,
+                        referenceCode = slip.slipId,
+                        description = "Direct Salary Deposit for ${slip.employeeName} (${slip.designation})",
+                        syncStatus = "REPLICATED (5/5 Hubs)",
+                        replicationHash = "SHA256:" + UUID.randomUUID().toString().replace("-", "")
+                    )
+                )
+            }
+            
+            if (newSyncRecords.isNotEmpty()) {
+                _crossHubTransactions.value = newSyncRecords
+            }
+
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Admin",
+                    role = "CROSS_HUB_SYNC",
+                    actionType = "DISTRIBUTED_TRANSACTION_SYNC",
+                    details = "Replicated all invoices, salary records, and stock transfer ledger copies across all 5 hubs (Kharagpur, Kolkata, Basirhat, Durgapur, Siliguri)",
+                    severity = "INFO"
+                )
+            )
+        }
+    }
+
+    // Future Bank Accounts Management
+    fun addFutureBankAccount(bank: FutureBankAccount) {
+        _futureBankAccounts.value = _futureBankAccounts.value + bank
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Treasury Admin",
+                    role = "TREASURY_ADMIN",
+                    actionType = "FUTURE_BANK_ADDED",
+                    details = "Registered new future banking rail: ${bank.bankName} (${bank.branchName}, A/C: ****${bank.accountNumber.takeLast(4)}). Effective: ${bank.effectiveDate}. Purpose: ${bank.purpose}",
+                    severity = "WARNING"
+                )
+            )
+        }
+    }
+
+    fun verifyFutureBankPennyDrop(bankId: String, onResult: (Boolean, String) -> Unit) {
+        val utr = "UTR-NPCI-${(100000..999999).random()}"
+        _futureBankAccounts.value = _futureBankAccounts.value.map { b ->
+            if (b.id == bankId) {
+                b.copy(isPennyDropVerified = true, verifiedUtr = utr)
+            } else b
+        }
+        val target = _futureBankAccounts.value.find { it.id == bankId }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Treasury Admin",
+                    role = "TREASURY_ADMIN",
+                    actionType = "FUTURE_BANK_PENNY_DROP_VERIFIED",
+                    details = "NPCI ₹1.00 Penny Drop validation successful for future bank: ${target?.bankName} (UTR: $utr). Match: KARMAKAR ENTERPRISE PRIVATE LIMITED",
+                    severity = "INFO"
+                )
+            )
+        }
+        onResult(true, utr)
+    }
+
+    fun activateFutureBankAsPrimary(bankId: String) {
+        val target = _futureBankAccounts.value.find { it.id == bankId } ?: return
+        _futureBankAccounts.value = _futureBankAccounts.value.map { b ->
+            b.copy(isPrimary = b.id == bankId)
+        }
+        // Update EnterpriseBankingDetails
+        _enterpriseBankingDetails.value = _enterpriseBankingDetails.value.copy(
+            primaryBankName = target.bankName,
+            primaryAccountNumber = target.accountNumber,
+            primaryIfscCode = target.ifscCode,
+            primaryBranchName = target.branchName,
+            primaryAccountType = target.accountType,
+            upiId = target.upiId.ifBlank { _enterpriseBankingDetails.value.upiId },
+            isPennyDropVerified = target.isPennyDropVerified
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "CFO Admin",
+                    role = "TREASURY_ADMIN",
+                    actionType = "PRIMARY_BANK_SWITCHED",
+                    details = "Activated ${target.bankName} (A/C: ****${target.accountNumber.takeLast(4)}) as primary enterprise treasury bank.",
+                    severity = "CRITICAL"
+                )
+            )
+        }
+    }
+
+    fun deleteFutureBankAccount(bankId: String) {
+        val target = _futureBankAccounts.value.find { it.id == bankId }
+        _futureBankAccounts.value = _futureBankAccounts.value.filter { it.id != bankId }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Treasury Admin",
+                    role = "TREASURY_ADMIN",
+                    actionType = "FUTURE_BANK_REMOVED",
+                    details = "Removed future banking profile: ${target?.bankName} (${target?.accountNumber})",
+                    severity = "INFO"
+                )
+            )
+        }
+    }
+
+    // Instant Reseed Test Data for seamless tester verification
+    fun reseedTestData(onComplete: () -> Unit = {}) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.resetAndSeedDatabase()
+            replicateAllTransactionsAcrossHubs()
+            onComplete()
         }
     }
 

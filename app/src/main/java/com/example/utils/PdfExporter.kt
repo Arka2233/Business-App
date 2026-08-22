@@ -436,20 +436,22 @@ object PdfExporter {
 
             canvas.drawRoundRect(RectF(40f, y, 555f, y + 20f), 3f, 3f, tableHead)
             canvas.drawText("SKU & Pipe Product", 45f, y + 13f, headText)
-            canvas.drawText("Kharagpur", 250f, y + 13f, headText)
-            canvas.drawText("Kolkata", 320f, y + 13f, headText)
-            canvas.drawText("Durgapur", 390f, y + 13f, headText)
-            canvas.drawText("Siliguri", 460f, y + 13f, headText)
-            canvas.drawText("Total Pcs", 515f, y + 13f, headText)
+            canvas.drawText("Kharagpur", 210f, y + 13f, headText)
+            canvas.drawText("Kolkata", 275f, y + 13f, headText)
+            canvas.drawText("Basirhat", 340f, y + 13f, headText)
+            canvas.drawText("Durgapur", 405f, y + 13f, headText)
+            canvas.drawText("Siliguri", 465f, y + 13f, headText)
+            canvas.drawText("Total", 520f, y + 13f, headText)
 
             y += 32f
             for (p in products.take(8)) {
                 canvas.drawText(p.sku, 45f, y, boldPaint)
-                canvas.drawText("${p.stockKharagpurMain}", 250f, y, regularPaint)
-                canvas.drawText("${p.stockKolkataHub}", 320f, y, regularPaint)
-                canvas.drawText("${p.stockDurgapurWarehouse}", 390f, y, regularPaint)
-                canvas.drawText("${p.stockSiliguriDepot}", 460f, y, regularPaint)
-                canvas.drawText("${p.totalStock}", 515f, y, boldPaint)
+                canvas.drawText("${p.stockKharagpurMain}", 210f, y, regularPaint)
+                canvas.drawText("${p.stockKolkataHub}", 275f, y, regularPaint)
+                canvas.drawText("${p.stockBasirhatHub}", 340f, y, regularPaint)
+                canvas.drawText("${p.stockDurgapurWarehouse}", 405f, y, regularPaint)
+                canvas.drawText("${p.stockSiliguriDepot}", 465f, y, regularPaint)
+                canvas.drawText("${p.totalStock}", 520f, y, boldPaint)
                 y += 16f
             }
 

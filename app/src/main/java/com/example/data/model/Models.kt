@@ -49,6 +49,7 @@ data class PipeProduct(
     val standardLengthMeters: Double, // standard pipe piece (3m or 6m)
     val stockKharagpurMain: Int,
     val stockKolkataHub: Int,
+    val stockBasirhatHub: Int = 0,
     val stockDurgapurWarehouse: Int,
     val stockSiliguriDepot: Int,
     val reorderThreshold: Int,
@@ -56,13 +57,14 @@ data class PipeProduct(
     val description: String
 ) {
     val totalStock: Int
-        get() = stockKharagpurMain + stockKolkataHub + stockDurgapurWarehouse + stockSiliguriDepot
+        get() = stockKharagpurMain + stockKolkataHub + stockBasirhatHub + stockDurgapurWarehouse + stockSiliguriDepot
 
-    fun getStockForBranch(branch: String): Int = when (branch) {
-        "Kharagpur Main Extrusion Plant" -> stockKharagpurMain
-        "Kolkata North Distribution Hub" -> stockKolkataHub
-        "Durgapur Industrial Warehouse" -> stockDurgapurWarehouse
-        "Siliguri & North-East Depot" -> stockSiliguriDepot
+    fun getStockForBranch(branch: String): Int = when {
+        branch.contains("Kharagpur", ignoreCase = true) -> stockKharagpurMain
+        branch.contains("Basirhat", ignoreCase = true) -> stockBasirhatHub
+        branch.contains("Kolkata", ignoreCase = true) -> stockKolkataHub
+        branch.contains("Durgapur", ignoreCase = true) -> stockDurgapurWarehouse
+        branch.contains("Siliguri", ignoreCase = true) -> stockSiliguriDepot
         else -> totalStock
     }
 }
@@ -155,7 +157,10 @@ data class SalarySlip(
     val netSalaryPayable: Double,
     val bankAccountMasked: String = "SBI - ****-****-6789",
     val paymentDate: String = "01 Aug 2026",
-    val slipStatus: String = "DISBURSED"
+    val slipStatus: String = "DISBURSED (Direct Deposit)",
+    val plantBranch: String = "Kharagpur Main Extrusion Plant",
+    val paymentUtr: String = "UTR-HDFC-99281044",
+    val disbursedBy: String = "Admin (A. Karmakar)"
 ) {
     val grossSalary: Double
         get() = basicPay + dearnessAllowance + hra + overtimeBonus
@@ -163,6 +168,66 @@ data class SalarySlip(
     val totalDeductions: Double
         get() = pfDeduction + esiDeduction + professionalTax
 }
+
+data class FutureBankAccount(
+    val id: String,
+    val bankName: String,
+    val accountNumber: String,
+    val ifscCode: String,
+    val branchName: String,
+    val accountType: String = "Corporate Current", // "Corporate Current", "Payroll Escrow", "Tax Reserve", "Cash Credit (CC)"
+    val upiId: String = "",
+    val effectiveDate: String = "01 Oct 2026",
+    val isPennyDropVerified: Boolean = false,
+    val verifiedBeneficiaryName: String = "KARMAKAR ENTERPRISE PRIVATE LIMITED",
+    val verifiedUtr: String = "",
+    val purpose: String = "Staff Salary Disbursement & Vendor Payouts",
+    val isPrimary: Boolean = false
+)
+
+data class EmployeeLeaveRequest(
+    val id: String,
+    val employeeId: String,
+    val employeeName: String,
+    val leaveType: String, // "Medical Leave", "Casual Leave", "Privilege Leave", "Safety Comp-off"
+    val startDate: String,
+    val endDate: String,
+    val daysCount: Int,
+    val reason: String,
+    val status: String = "APPROVED", // "APPROVED", "PENDING_APPROVAL", "REJECTED"
+    val appliedOn: String = "15 Aug 2026"
+)
+
+data class EmployeeExpenseClaim(
+    val id: String,
+    val employeeId: String,
+    val employeeName: String,
+    val claimType: String, // "Overtime Allowance", "Plant Shift Travel", "Safety Gear & Tools", "Site Inspection TA/DA"
+    val amount: Double,
+    val billDate: String,
+    val description: String,
+    val status: String = "APPROVED & CREDITED", // "APPROVED & CREDITED", "UNDER_REVIEW", "SETTLED"
+    val refNumber: String
+)
+
+data class CrossHubTransactionRecord(
+    val id: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val transactionType: String, // "SALARY_PAYROLL", "SALES_INVOICE", "STOCK_TRANSFER", "RAW_MATERIAL_PURCHASE", "POS_COUNTER_RECEIPT"
+    val originBranch: String,
+    val amount: Double,
+    val referenceCode: String,
+    val description: String,
+    val syncStatus: String = "REPLICATED (5/5 Hubs)",
+    val replicationHash: String,
+    val plantNodes: List<String> = listOf(
+        "Kharagpur Main Plant (Synced)",
+        "Kolkata North Hub (Synced)",
+        "Basirhat Hub (Synced)",
+        "Durgapur Warehouse (Synced)",
+        "Siliguri Depot (Synced)"
+    )
+)
 
 @Entity(tableName = "audit_logs")
 data class AuditLogEntry(
@@ -239,4 +304,81 @@ data class EnterpriseBankingDetails(
     val isFutureAccountActive: Boolean = false,
     val isFuturePennyDropVerified: Boolean = false
 )
+
+val availableDemoUsers = listOf(
+    User(
+        id = "USR-01",
+        username = "admin_karmakar",
+        fullName = "Subhashish Karmakar",
+        email = "subhashish@karmakarpipes.com",
+        role = UserRole.ADMIN,
+        branch = "Kharagpur Main Extrusion Plant",
+        permissions = Permission.values().toList()
+    ),
+    User(
+        id = "USR-02",
+        username = "mgr_mukherjee",
+        fullName = "S. Mukherjee",
+        email = "mukherjee@karmakarpipes.com",
+        role = UserRole.FACTORY_MANAGER,
+        branch = "Kharagpur Main Extrusion Plant",
+        permissions = listOf(
+            Permission.VIEW_DASHBOARD,
+            Permission.MANAGE_BATCHES,
+            Permission.MANAGE_STOCK,
+            Permission.EXPORT_PDF,
+            Permission.VIEW_EMPLOYEE_PORTAL
+        )
+    ),
+    User(
+        id = "USR-03",
+        username = "sales_roy",
+        fullName = "Tanmoy Roy",
+        email = "tanmoy.pos@karmakarpipes.com",
+        role = UserRole.SALES_STAFF,
+        branch = "Kolkata North Distribution Hub",
+        permissions = listOf(
+            Permission.VIEW_DASHBOARD,
+            Permission.OPERATE_POS,
+            Permission.MANAGE_STOCK,
+            Permission.EXPORT_PDF
+        )
+    ),
+    User(
+        id = "USR-04",
+        username = "eng_banerjee",
+        fullName = "Anirban Banerjee",
+        email = "anirban.qa@karmakarpipes.com",
+        role = UserRole.PLANT_ENGINEER,
+        branch = "Kharagpur Main Extrusion Plant",
+        permissions = listOf(
+            Permission.VIEW_DASHBOARD,
+            Permission.MANAGE_BATCHES,
+            Permission.VIEW_EMPLOYEE_PORTAL
+        )
+    ),
+    User(
+        id = "USR-05",
+        username = "plant_staff_basirhat",
+        fullName = "Partha Karmakar",
+        email = "partha.basirhat@karmakarpipes.com",
+        role = UserRole.EMPLOYEE,
+        branch = "Basirhat Hub",
+        permissions = listOf(
+            Permission.VIEW_EMPLOYEE_PORTAL
+        )
+    ),
+    User(
+        id = "USR-06",
+        username = "customer_b2b",
+        fullName = "Gaurav Sen (Bengal Infra)",
+        email = "sen@bengalinfra.in",
+        role = UserRole.CUSTOMER,
+        branch = "Kolkata North Distribution Hub",
+        permissions = listOf(
+            Permission.CUSTOMER_PURCHASE
+        )
+    )
+)
+
 

@@ -104,7 +104,7 @@ fun InventoryScreen(
     var editingStockProduct by remember { mutableStateOf<PipeProduct?>(null) }
 
     val categories = listOf("All", "CPVC Plumbing", "HDPE Industrial", "UPVC SWR Drainage", "PPR Industrial", "Corrugated Drainage", "Galvanized Steel")
-    val branches = listOf("All Branches", "Kharagpur Main Extrusion Plant", "Kolkata North Distribution Hub", "Durgapur Industrial Warehouse", "Siliguri & North-East Depot")
+    val branches = listOf("All Branches", "Kharagpur Main Extrusion Plant", "Kolkata North Distribution Hub", "Basirhat Hub", "Durgapur Industrial Warehouse", "Siliguri & North-East Depot")
 
     val filteredProducts = products.filter { product ->
         val matchesCategory = (selectedCategory == "All") || product.category.contains(selectedCategory, ignoreCase = true)
@@ -118,7 +118,6 @@ fun InventoryScreen(
 
     Scaffold(
         containerColor = Slate950,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0.dp),
         floatingActionButton = {
             if (canManageProducts) {
                 FloatingActionButton(
@@ -145,7 +144,7 @@ fun InventoryScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Screen Header
@@ -273,11 +272,11 @@ fun InventoryScreen(
     }
 
     // Edit Price Dialog
-    editingPriceProduct?.let { p: PipeProduct ->
+    editingPriceProduct?.let { p ->
         EditPriceDialog(
             product = p,
             onDismiss = { editingPriceProduct = null },
-            onSave = { newPrice: Double ->
+            onSave = { newPrice ->
                 viewModel.updateProductPrice(p.id, newPrice)
                 editingPriceProduct = null
             }
@@ -285,12 +284,12 @@ fun InventoryScreen(
     }
 
     // Edit Stock Dialog
-    editingStockProduct?.let { p: PipeProduct ->
+    editingStockProduct?.let { p ->
         EditStockDialog(
             product = p,
             onDismiss = { editingStockProduct = null },
-            onSave = { kharagpur: Int, kolkata: Int, durgapur: Int, siliguri: Int ->
-                viewModel.updateProductStock(p.id, kharagpur, kolkata, durgapur, siliguri)
+            onSave = { kharagpur, kolkata, basirhat, durgapur, siliguri ->
+                viewModel.updateProductStock(p.id, kharagpur, kolkata, basirhat, durgapur, siliguri)
                 editingStockProduct = null
             }
         )
@@ -405,8 +404,9 @@ fun PipeProductCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    BranchStockItem("Kharagpur (Plant)", product.stockKharagpurMain)
-                    BranchStockItem("Kolkata (Hub)", product.stockKolkataHub)
+                    BranchStockItem("Kharagpur", product.stockKharagpurMain)
+                    BranchStockItem("Kolkata", product.stockKolkataHub)
+                    BranchStockItem("Basirhat", product.stockBasirhatHub)
                     BranchStockItem("Durgapur", product.stockDurgapurWarehouse)
                     BranchStockItem("Siliguri", product.stockSiliguriDepot)
                 }
@@ -559,10 +559,11 @@ fun EditPriceDialog(
 fun EditStockDialog(
     product: PipeProduct,
     onDismiss: () -> Unit,
-    onSave: (Int, Int, Int, Int) -> Unit
+    onSave: (Int, Int, Int, Int, Int) -> Unit
 ) {
     var kharagpurInput by remember { mutableStateOf(product.stockKharagpurMain.toString()) }
     var kolkataInput by remember { mutableStateOf(product.stockKolkataHub.toString()) }
+    var basirhatInput by remember { mutableStateOf(product.stockBasirhatHub.toString()) }
     var durgapurInput by remember { mutableStateOf(product.stockDurgapurWarehouse.toString()) }
     var siliguriInput by remember { mutableStateOf(product.stockSiliguriDepot.toString()) }
 
@@ -590,7 +591,7 @@ fun EditStockDialog(
                     OutlinedTextField(
                         value = kharagpurInput,
                         onValueChange = { kharagpurInput = it },
-                        label = { Text("Kharagpur Plant") },
+                        label = { Text("Kharagpur") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -619,6 +620,20 @@ fun EditStockDialog(
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
+                        value = basirhatInput,
+                        onValueChange = { basirhatInput = it },
+                        label = { Text("Basirhat Hub") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PrecisionCyan,
+                            unfocusedBorderColor = Slate700,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    OutlinedTextField(
                         value = durgapurInput,
                         onValueChange = { durgapurInput = it },
                         label = { Text("Durgapur Wh.") },
@@ -632,12 +647,15 @@ fun EditStockDialog(
                         ),
                         shape = RoundedCornerShape(8.dp)
                     )
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = siliguriInput,
                         onValueChange = { siliguriInput = it },
                         label = { Text("Siliguri Depot") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(0.5f),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = PrecisionCyan,
                             unfocusedBorderColor = Slate700,
@@ -660,9 +678,10 @@ fun EditStockDialog(
                         onClick = {
                             val kh = kharagpurInput.toIntOrNull() ?: product.stockKharagpurMain
                             val ko = kolkataInput.toIntOrNull() ?: product.stockKolkataHub
+                            val ba = basirhatInput.toIntOrNull() ?: product.stockBasirhatHub
                             val du = durgapurInput.toIntOrNull() ?: product.stockDurgapurWarehouse
                             val si = siliguriInput.toIntOrNull() ?: product.stockSiliguriDepot
-                            onSave(kh, ko, du, si)
+                            onSave(kh, ko, ba, du, si)
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = PrecisionCyan),
                         shape = RoundedCornerShape(8.dp)
@@ -812,6 +831,7 @@ fun AddNewProductDialog(
                                 standardLengthMeters = len,
                                 stockKharagpurMain = 500,
                                 stockKolkataHub = 200,
+                                stockBasirhatHub = 150,
                                 stockDurgapurWarehouse = 150,
                                 stockSiliguriDepot = 80,
                                 reorderThreshold = 150,

@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AuditLogEntry
 import com.example.data.model.Permission
+import com.example.data.model.SupplyAlert
 import com.example.data.model.ThirdPartyApiStatus
 import com.example.data.model.UserRole
 import com.example.ui.components.StatusBadge
@@ -280,7 +281,7 @@ fun AdminSecurityScreen(
                                 Toast.makeText(context, "Alert resolved", Toast.LENGTH_SHORT).show()
                             },
                             onDispatchSiloRefill = { alertId, silo, tonnage ->
-                                viewModel.dispatchSiloRefill(alertId, silo, tonnage)
+                                viewModel.dispatchSiloRefill(alertId, silo, tonnage.toDouble())
                                 Toast.makeText(context, "Dispatched +${tonnage}T polymer compound to $silo", Toast.LENGTH_LONG).show()
                             },
                             onScheduleMaintenance = { alertId, equip ->
@@ -448,6 +449,122 @@ fun AuditLogRow(log: AuditLogEntry) {
             }
 
             Text(log.details, color = PrecisionCyan, fontSize = 11.5.sp)
+        }
+    }
+}
+
+@Composable
+fun AdminSupplyChainAlertsSection(
+    alerts: List<SupplyAlert>,
+    onResolveAlert: (String) -> Unit,
+    onDispatchSiloRefill: (String, String, Int) -> Unit,
+    onScheduleMaintenance: (String, String) -> Unit,
+    onSimulateAlertClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Slate900),
+        shape = RoundedCornerShape(16.dp),
+        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Automated IoT & Supply Chain Alerts", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Real-time resin levels, temperature variance & anomaly triggers", color = Slate400, fontSize = 11.sp)
+                }
+
+                Button(
+                    onClick = onSimulateAlertClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = FlameOrange),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = Slate950, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Simulate", color = Slate950, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (alerts.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("No active supply chain alerts. All systems nominal.", color = FactoryEmerald, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            } else {
+                alerts.forEach { alert ->
+                    val isCritical = alert.severity == "CRITICAL"
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Slate850),
+                        shape = RoundedCornerShape(10.dp),
+                        border = CardDefaults.outlinedCardBorder().copy(
+                            brush = SolidColor(if (isCritical) DangerCrimson else WarningAmber)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(alert.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                StatusBadge(status = alert.severity)
+                            }
+                            Text(alert.description, color = Slate400, fontSize = 11.5.sp)
+                            Text("Target: ${alert.affectedLineOrSilo}", color = PrecisionCyan, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (alert.affectedLineOrSilo.contains("Silo", ignoreCase = true)) {
+                                    Button(
+                                        onClick = { onDispatchSiloRefill(alert.id, alert.affectedLineOrSilo, 25) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = FactoryEmerald),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(vertical = 4.dp)
+                                    ) {
+                                        Text("Refill Silo (+25T)", fontSize = 11.sp, color = Slate950, fontWeight = FontWeight.Bold)
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = { onScheduleMaintenance(alert.id, alert.affectedLineOrSilo) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(vertical = 4.dp)
+                                    ) {
+                                        Text("Schedule Fix", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = { onResolveAlert(alert.id) },
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 4.dp)
+                                ) {
+                                    Text("Dismiss", fontSize = 11.sp, color = Slate400)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

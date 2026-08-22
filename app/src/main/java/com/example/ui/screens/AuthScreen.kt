@@ -104,6 +104,7 @@ fun AuthScreen(
     val branches = listOf(
         "Kharagpur Main Extrusion Plant",
         "Kolkata North Distribution Hub",
+        "Basirhat Hub",
         "Durgapur Industrial Warehouse",
         "Siliguri & North-East Depot"
     )

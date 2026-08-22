@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
         SalarySlip::class,
         AuditLogEntry::class
     ],
-    version = 1,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -46,6 +46,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "karmakar_enterprise.db"
                 )
+                    .fallbackToDestructiveMigration()
                     .addCallback(DatabaseCallback(scope))
                     .build()
                 INSTANCE = instance
@@ -62,6 +63,24 @@ abstract class AppDatabase : RoomDatabase() {
             INSTANCE?.let { database ->
                 scope.launch(Dispatchers.IO) {
                     populateInitialData(database)
+                }
+            }
+        }
+
+        override fun onOpen(db: SupportSQLiteDatabase) {
+            super.onOpen(db)
+            INSTANCE?.let { database ->
+                scope.launch(Dispatchers.IO) {
+                    // Check if products or slips are empty, if so, reseed test data
+                    try {
+                        val cursor = db.query("SELECT COUNT(*) FROM products")
+                        if (cursor.moveToFirst() && cursor.getInt(0) == 0) {
+                            populateInitialData(database)
+                        }
+                        cursor.close()
+                    } catch (e: Exception) {
+                        populateInitialData(database)
+                    }
                 }
             }
         }
@@ -84,6 +103,7 @@ suspend fun populateInitialData(db: AppDatabase) {
             standardLengthMeters = 3.0,
             stockKharagpurMain = 1450,
             stockKolkataHub = 620,
+            stockBasirhatHub = 540,
             stockDurgapurWarehouse = 480,
             stockSiliguriDepot = 310,
             reorderThreshold = 400,
@@ -103,6 +123,7 @@ suspend fun populateInitialData(db: AppDatabase) {
             standardLengthMeters = 6.0,
             stockKharagpurMain = 840,
             stockKolkataHub = 350,
+            stockBasirhatHub = 260,
             stockDurgapurWarehouse = 290,
             stockSiliguriDepot = 180,
             reorderThreshold = 200,
@@ -122,6 +143,7 @@ suspend fun populateInitialData(db: AppDatabase) {
             standardLengthMeters = 3.0,
             stockKharagpurMain = 1120,
             stockKolkataHub = 540,
+            stockBasirhatHub = 430,
             stockDurgapurWarehouse = 380,
             stockSiliguriDepot = 210,
             reorderThreshold = 300,
@@ -141,6 +163,7 @@ suspend fun populateInitialData(db: AppDatabase) {
             standardLengthMeters = 6.0,
             stockKharagpurMain = 320,
             stockKolkataHub = 110,
+            stockBasirhatHub = 85,
             stockDurgapurWarehouse = 95,
             stockSiliguriDepot = 45,
             reorderThreshold = 100,
@@ -160,6 +183,7 @@ suspend fun populateInitialData(db: AppDatabase) {
             standardLengthMeters = 4.0,
             stockKharagpurMain = 920,
             stockKolkataHub = 410,
+            stockBasirhatHub = 310,
             stockDurgapurWarehouse = 330,
             stockSiliguriDepot = 190,
             reorderThreshold = 250,
@@ -179,6 +203,7 @@ suspend fun populateInitialData(db: AppDatabase) {
             standardLengthMeters = 6.0,
             stockKharagpurMain = 640,
             stockKolkataHub = 280,
+            stockBasirhatHub = 190,
             stockDurgapurWarehouse = 210,
             stockSiliguriDepot = 120,
             reorderThreshold = 150,
@@ -198,6 +223,7 @@ suspend fun populateInitialData(db: AppDatabase) {
             standardLengthMeters = 6.0,
             stockKharagpurMain = 890,
             stockKolkataHub = 390,
+            stockBasirhatHub = 275,
             stockDurgapurWarehouse = 310,
             stockSiliguriDepot = 140,
             reorderThreshold = 200,
@@ -378,7 +404,10 @@ suspend fun populateInitialData(db: AppDatabase) {
             netSalaryPayable = 95500.0,
             bankAccountMasked = "HDFC Bank - ****-****-9012",
             paymentDate = "01 Aug 2026",
-            slipStatus = "DISBURSED (Direct Deposit)"
+            slipStatus = "DISBURSED (Direct Deposit)",
+            plantBranch = "Kharagpur Main Extrusion Plant",
+            paymentUtr = "UTR-HDFC-2026-99281044",
+            disbursedBy = "Admin (A. Karmakar)"
         ),
         SalarySlip(
             slipId = "SLIP-2026-06-KE102",
@@ -399,7 +428,10 @@ suspend fun populateInitialData(db: AppDatabase) {
             netSalaryPayable = 92600.0,
             bankAccountMasked = "HDFC Bank - ****-****-9012",
             paymentDate = "01 Jul 2026",
-            slipStatus = "DISBURSED (Direct Deposit)"
+            slipStatus = "DISBURSED (Direct Deposit)",
+            plantBranch = "Kharagpur Main Extrusion Plant",
+            paymentUtr = "UTR-HDFC-2026-88129033",
+            disbursedBy = "Admin (A. Karmakar)"
         ),
         SalarySlip(
             slipId = "SLIP-2026-07-KE205",
@@ -420,7 +452,82 @@ suspend fun populateInitialData(db: AppDatabase) {
             netSalaryPayable = 53435.0,
             bankAccountMasked = "SBI - ****-****-3310",
             paymentDate = "01 Aug 2026",
-            slipStatus = "DISBURSED (Direct Deposit)"
+            slipStatus = "DISBURSED (Direct Deposit)",
+            plantBranch = "Kharagpur Bay #2",
+            paymentUtr = "UTR-SBI-2026-44120932",
+            disbursedBy = "Admin (A. Karmakar)"
+        ),
+        SalarySlip(
+            slipId = "SLIP-2026-07-KE308",
+            employeeId = "EMP-KE-308",
+            employeeName = "Souvik Ghosh",
+            designation = "Hub Logistics & POS Manager",
+            department = "Supply Chain & Logistics",
+            monthYear = "July 2026",
+            workingDays = 26,
+            overtimeHours = 14.0,
+            basicPay = 38000.0,
+            dearnessAllowance = 7600.0,
+            hra = 11400.0,
+            overtimeBonus = 4200.0,
+            pfDeduction = 4560.0,
+            esiDeduction = 0.0,
+            professionalTax = 200.0,
+            netSalaryPayable = 56440.0,
+            bankAccountMasked = "Axis Bank - ****-****-5521",
+            paymentDate = "01 Aug 2026",
+            slipStatus = "DISBURSED (Direct Deposit)",
+            plantBranch = "Basirhat Hub",
+            paymentUtr = "UTR-AXIS-2026-11883920",
+            disbursedBy = "Admin (A. Karmakar)"
+        ),
+        SalarySlip(
+            slipId = "SLIP-2026-07-KE401",
+            employeeId = "EMP-KE-401",
+            employeeName = "Ananya Sen",
+            designation = "Senior Sales & Commercial Executive",
+            department = "Commercial Invoicing & Sales",
+            monthYear = "July 2026",
+            workingDays = 26,
+            overtimeHours = 10.0,
+            basicPay = 42000.0,
+            dearnessAllowance = 8400.0,
+            hra = 12600.0,
+            overtimeBonus = 3500.0,
+            pfDeduction = 5040.0,
+            esiDeduction = 0.0,
+            professionalTax = 200.0,
+            netSalaryPayable = 61260.0,
+            bankAccountMasked = "ICICI Bank - ****-****-7788",
+            paymentDate = "01 Aug 2026",
+            slipStatus = "DISBURSED (Direct Deposit)",
+            plantBranch = "Kolkata North Distribution Hub",
+            paymentUtr = "UTR-ICIC-2026-66291044",
+            disbursedBy = "Admin (A. Karmakar)"
+        ),
+        SalarySlip(
+            slipId = "SLIP-2026-07-KE512",
+            employeeId = "EMP-KE-512",
+            employeeName = "Amit Banerjee",
+            designation = "Quality Control Inspector & Lab Incharge",
+            department = "QA & Standards Compliance",
+            monthYear = "July 2026",
+            workingDays = 26,
+            overtimeHours = 8.0,
+            basicPay = 45000.0,
+            dearnessAllowance = 9000.0,
+            hra = 13500.0,
+            overtimeBonus = 2800.0,
+            pfDeduction = 5400.0,
+            esiDeduction = 0.0,
+            professionalTax = 200.0,
+            netSalaryPayable = 64700.0,
+            bankAccountMasked = "Punjab National Bank - ****-****-1092",
+            paymentDate = "01 Aug 2026",
+            slipStatus = "DISBURSED (Direct Deposit)",
+            plantBranch = "Siliguri & North-East Depot",
+            paymentUtr = "UTR-PNB-2026-33991044",
+            disbursedBy = "Admin (A. Karmakar)"
         )
     )
     db.salarySlipDao().insertSalarySlips(sampleSlips)
