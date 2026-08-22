@@ -32,4 +32,8 @@ object CurrencyUtils {
             else -> formatInr(amount, includeDecimals = false)
         }
     }
+
+    fun formatLakhs(amount: Double): String {
+        return formatCompactInr(amount)
+    }
 }

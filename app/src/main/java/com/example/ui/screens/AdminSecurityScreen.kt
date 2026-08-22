@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +37,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -56,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -86,12 +89,15 @@ import java.util.Locale
 fun AdminSecurityScreen(
     viewModel: KarmakarViewModel
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: RBAC Matrix, 1: Third-Party APIs, 2: Audit Trail
+    val context = LocalContext.current
+    var selectedTab by remember { mutableIntStateOf(0) } // 0: RBAC Matrix, 1: Supply Chain Alerts, 2: Third-Party APIs, 3: Audit Trail
     val rolePermissions by viewModel.rolePermissions.collectAsState()
     val auditLogs by viewModel.auditLogs.collectAsState()
     val thirdPartyApis by viewModel.thirdPartyApis.collectAsState()
+    val supplyAlerts by viewModel.supplyAlerts.collectAsState()
 
     var selectedRoleToEdit by remember { mutableStateOf(UserRole.FACTORY_MANAGER) }
+    var showSimulateAlertDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Slate950
@@ -101,27 +107,27 @@ fun AdminSecurityScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header
             item {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "ENTERPRISE GOVERNANCE & SECURITY",
+                        text = "ENTERPRISE GOVERNANCE & CONTROL",
                         color = FlameOrange,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp
                     )
                     Text(
-                        text = "RBAC & Third-Party Integrations",
+                        text = "Security, Alerts & Connectors",
                         color = Color.White,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Black
                     )
                     Text(
-                        text = "Staff permission tuning, SAP/Tally API connectors & live tamper-evident audit logs",
+                        text = "Role tuning, automated IoT supply chain alerts, and ERP/Tally integration sync",
                         color = Slate400,
                         fontSize = 12.sp
                     )
@@ -149,17 +155,36 @@ fun AdminSecurityScreen(
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        text = { Text("RBAC Permissions", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text("RBAC", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
                     )
                     Tab(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        text = { Text("Third-Party APIs", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Alerts", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                if (supplyAlerts.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(DangerCrimson)
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    ) {
+                                        Text("${supplyAlerts.size}", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                    }
+                                }
+                            }
+                        }
                     )
                     Tab(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        text = { Text("Audit Trail", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text("APIs", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                    )
+                    Tab(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        text = { Text("Audit", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
                     )
                 }
             }
@@ -172,7 +197,7 @@ fun AdminSecurityScreen(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = Slate900),
                             shape = RoundedCornerShape(16.dp),
-                            border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(Slate800))
+                            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -204,7 +229,7 @@ fun AdminSecurityScreen(
                                     }
                                 }
 
-                                Divider(color = Slate800, thickness = 1.dp)
+                                HorizontalDivider(color = Slate800, thickness = 1.dp)
 
                                 Text(
                                     text = "Permissions granted to ${selectedRoleToEdit.displayName}:",
@@ -246,13 +271,35 @@ fun AdminSecurityScreen(
                 }
 
                 1 -> {
+                    // Automated Supply Chain Alerts & IoT Section
+                    item {
+                        AdminSupplyChainAlertsSection(
+                            alerts = supplyAlerts,
+                            onResolveAlert = { alertId ->
+                                viewModel.resolveSupplyAlert(alertId)
+                                Toast.makeText(context, "Alert resolved", Toast.LENGTH_SHORT).show()
+                            },
+                            onDispatchSiloRefill = { alertId, silo, tonnage ->
+                                viewModel.dispatchSiloRefill(alertId, silo, tonnage)
+                                Toast.makeText(context, "Dispatched +${tonnage}T polymer compound to $silo", Toast.LENGTH_LONG).show()
+                            },
+                            onScheduleMaintenance = { alertId, equip ->
+                                viewModel.scheduleMaintenanceShift(alertId, equip)
+                                Toast.makeText(context, "Maintenance scheduled for $equip", Toast.LENGTH_LONG).show()
+                            },
+                            onSimulateAlertClick = { showSimulateAlertDialog = true }
+                        )
+                    }
+                }
+
+                2 -> {
                     // Third-Party API Connectors
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = Slate900),
                             shape = RoundedCornerShape(16.dp),
-                            border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(Slate800))
+                            border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -265,7 +312,7 @@ fun AdminSecurityScreen(
                                 ) {
                                     Column {
                                         Text("Integrated Cloud APIs", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                        Text("Bidirectional synchronization with master enterprise tools", color = Slate400, fontSize = 11.sp)
+                                        Text("Bidirectional sync with SAP S/4HANA, Tally & EDI", color = Slate400, fontSize = 11.sp)
                                     }
 
                                     Button(
@@ -279,8 +326,8 @@ fun AdminSecurityScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Text("Sync All", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                                            Icon(Icons.Default.Sync, contentDescription = null, tint = Slate950, modifier = Modifier.size(16.dp))
+                                            Text("Sync All", color = Slate950, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
                                         }
                                     }
                                 }
@@ -295,7 +342,7 @@ fun AdminSecurityScreen(
                     }
                 }
 
-                2 -> {
+                3 -> {
                     // Audit Trail Table
                     item {
                         Row(
@@ -314,6 +361,17 @@ fun AdminSecurityScreen(
                 }
             }
         }
+    }
+
+    if (showSimulateAlertDialog) {
+        SimulateAnomalyAlertDialog(
+            onDismiss = { showSimulateAlertDialog = false },
+            onSimulate = { title, desc, sev, line ->
+                viewModel.createSimulationAlert(title, desc, sev, line)
+                showSimulateAlertDialog = false
+                Toast.makeText(context, "Simulated anomaly alert triggered!", Toast.LENGTH_SHORT).show()
+            }
+        )
     }
 }
 
@@ -361,7 +419,7 @@ fun AuditLogRow(log: AuditLogEntry) {
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Slate900),
         shape = RoundedCornerShape(10.dp),
-        border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(Slate800))
+        border = CardDefaults.outlinedCardBorder().copy(brush = SolidColor(Slate800))
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -389,7 +447,7 @@ fun AuditLogRow(log: AuditLogEntry) {
                 Text(formattedTime, color = Slate400, fontSize = 9.5.sp)
             }
 
-            Text(log.details, color = PrecisionCyan, fontSize = 11.sp)
+            Text(log.details, color = PrecisionCyan, fontSize = 11.5.sp)
         }
     }
 }

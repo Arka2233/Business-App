@@ -118,6 +118,7 @@ fun InventoryScreen(
 
     Scaffold(
         containerColor = Slate950,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0.dp),
         floatingActionButton = {
             if (canManageProducts) {
                 FloatingActionButton(
@@ -144,7 +145,7 @@ fun InventoryScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Screen Header
@@ -272,11 +273,11 @@ fun InventoryScreen(
     }
 
     // Edit Price Dialog
-    editingPriceProduct?.let { p ->
+    editingPriceProduct?.let { p: PipeProduct ->
         EditPriceDialog(
             product = p,
             onDismiss = { editingPriceProduct = null },
-            onSave = { newPrice ->
+            onSave = { newPrice: Double ->
                 viewModel.updateProductPrice(p.id, newPrice)
                 editingPriceProduct = null
             }
@@ -284,11 +285,11 @@ fun InventoryScreen(
     }
 
     // Edit Stock Dialog
-    editingStockProduct?.let { p ->
+    editingStockProduct?.let { p: PipeProduct ->
         EditStockDialog(
             product = p,
             onDismiss = { editingStockProduct = null },
-            onSave = { kharagpur, kolkata, durgapur, siliguri ->
+            onSave = { kharagpur: Int, kolkata: Int, durgapur: Int, siliguri: Int ->
                 viewModel.updateProductStock(p.id, kharagpur, kolkata, durgapur, siliguri)
                 editingStockProduct = null
             }

@@ -94,6 +94,7 @@ fun PosScreen(
     val deliveryAddress by viewModel.posDeliveryAddress.collectAsState()
     val discountPercent by viewModel.posDiscountPercent.collectAsState()
     val posBranch by viewModel.posBranch.collectAsState()
+    val bankingDetails by viewModel.enterpriseBankingDetails.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
@@ -122,13 +123,14 @@ fun PosScreen(
     val freight = if (cart.isNotEmpty()) 1500.0 else 0.0
     val grandTotal = if (cart.isNotEmpty()) taxableAmount + totalTax + freight else 0.0
 
-    Scaffold(
-        containerColor = Slate950
-    ) { padding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Slate950)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
         ) {
             // Main Left Column: Pipe Product Catalog Selector with Buy Now buttons
             LazyColumn(
@@ -441,6 +443,7 @@ fun PosScreen(
             initialCustomerPhone = customerPhone.ifBlank { "+91 98321 00412" },
             initialCustomerGstin = customerGstin.ifBlank { "19AABCK9902J1ZX" },
             initialDeliveryAddress = deliveryAddress,
+            bankingDetails = bankingDetails,
             onDismiss = { directBuyProduct = null },
             onPaymentConfirmed = { method, txnRef, name, email, phone, gstin, address ->
                 viewModel.processDirectBuyNow(
@@ -477,6 +480,7 @@ fun PosScreen(
             initialCustomerPhone = customerPhone.ifBlank { "+91 98321 00412" },
             initialCustomerGstin = customerGstin.ifBlank { "19AABCK9902J1ZX" },
             initialDeliveryAddress = deliveryAddress,
+            bankingDetails = bankingDetails,
             onDismiss = { showCartPaymentGateway = false },
             onPaymentConfirmed = { method, txnRef, name, email, phone, gstin, address ->
                 viewModel.checkoutPos(

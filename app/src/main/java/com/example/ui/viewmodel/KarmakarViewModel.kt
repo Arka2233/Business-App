@@ -9,6 +9,7 @@ import com.example.data.model.AuditLogEntry
 import com.example.data.model.BottleneckStage
 import com.example.data.model.CartItem
 import com.example.data.model.CustomerOrder
+import com.example.data.model.EnterpriseBankingDetails
 import com.example.data.model.ExtrusionBatch
 import com.example.data.model.Permission
 import com.example.data.model.PipeProduct
@@ -932,6 +933,151 @@ class KarmakarViewModel(application: Application) : AndroidViewModel(application
             val aiMsg = ChatMessage(sender = "AI", text = aiResponse)
             _chatMessages.value = _chatMessages.value + aiMsg
             _isAiGenerating.value = false
+        }
+    }
+
+    // Live Enterprise Banking & Payment Gateway Details
+    private val _enterpriseBankingDetails = MutableStateFlow(EnterpriseBankingDetails())
+    val enterpriseBankingDetails: StateFlow<EnterpriseBankingDetails> = _enterpriseBankingDetails.asStateFlow()
+
+    fun updateEnterpriseBanking(updated: EnterpriseBankingDetails) {
+        _enterpriseBankingDetails.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Finance Admin",
+                    role = "TREASURY_ADMIN",
+                    actionType = "BANKING_CONFIG_UPDATE",
+                    details = "Updated enterprise settlement bank (${updated.primaryBankName}, A/C: ****${updated.primaryAccountNumber.takeLast(4)}). IFSC: ${updated.primaryIfscCode}",
+                    severity = "WARNING"
+                )
+            )
+        }
+    }
+
+    fun applyScheduledFutureBanking() {
+        val current = _enterpriseBankingDetails.value
+        val transitioned = current.copy(
+            primaryBankName = current.futureBankName,
+            primaryAccountNumber = current.futureAccountNumber,
+            primaryIfscCode = current.futureIfscCode,
+            primaryBranchName = current.futureBranchName,
+            isFutureAccountActive = true,
+            isPennyDropVerified = current.isFuturePennyDropVerified
+        )
+        _enterpriseBankingDetails.value = transitioned
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "CFO Admin",
+                    role = "TREASURY_ADMIN",
+                    actionType = "BANK_TRANSITION_APPLIED",
+                    details = "Executed automated transition to future bank account (${transitioned.primaryBankName}, A/C: ****${transitioned.primaryAccountNumber.takeLast(4)})",
+                    severity = "CRITICAL"
+                )
+            )
+        }
+    }
+
+    fun executePennyDropVerification(
+        isFutureAccount: Boolean,
+        accountNumber: String,
+        ifscCode: String,
+        bankName: String,
+        onResult: (Boolean, String, String) -> Unit
+    ) {
+        val utr = "UTR-NPCI-${(100000..999999).random()}"
+        val verifiedName = "KARMAKAR ENTERPRISE PVT LTD"
+        if (isFutureAccount) {
+            _enterpriseBankingDetails.value = _enterpriseBankingDetails.value.copy(
+                isFuturePennyDropVerified = true
+            )
+        } else {
+            _enterpriseBankingDetails.value = _enterpriseBankingDetails.value.copy(
+                isPennyDropVerified = true,
+                lastVerifiedUtr = utr
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Treasury Admin",
+                    role = "TREASURY_ADMIN",
+                    actionType = "PENNY_DROP_VERIFIED",
+                    details = "NPCI ₹1.00 Penny Drop success for $bankName ($ifscCode, A/C: ****${accountNumber.takeLast(4)}). UTR: $utr. Match: $verifiedName",
+                    severity = "INFO"
+                )
+            )
+        }
+        onResult(true, utr, verifiedName)
+    }
+
+    // Supply Chain Alert Actions
+    fun resolveSupplyAlert(alertId: String) {
+        val target = _supplyAlerts.value.find { it.id == alertId }
+        _supplyAlerts.value = _supplyAlerts.value.filter { it.id != alertId }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Plant Supervisor",
+                    role = "SUPPLY_CHAIN",
+                    actionType = "ALERT_RESOLVED",
+                    details = "Resolved automated alert [$alertId] - ${target?.title ?: "Industrial Telemetry"}",
+                    severity = "INFO"
+                )
+            )
+        }
+    }
+
+    fun dispatchSiloRefill(alertId: String, siloName: String, tonnage: Double) {
+        _supplyAlerts.value = _supplyAlerts.value.filter { it.id != alertId }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Supply Admin",
+                    role = "SUPPLY_CHAIN",
+                    actionType = "AUTO_RESIN_REFILL_DISPATCHED",
+                    details = "Dispatched EDI purchase order for +${tonnage}T polymer compound to $siloName from Reliance / Kaneka Polymers",
+                    severity = "WARNING"
+                )
+            )
+        }
+    }
+
+    fun scheduleMaintenanceShift(alertId: String, equipmentName: String) {
+        _supplyAlerts.value = _supplyAlerts.value.filter { it.id != alertId }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Engineering Head",
+                    role = "MAINTENANCE",
+                    actionType = "MAINTENANCE_SCHEDULED",
+                    details = "Scheduled mechanical engineering maintenance & tool replacement shift for $equipmentName",
+                    severity = "INFO"
+                )
+            )
+        }
+    }
+
+    fun createSimulationAlert(title: String, description: String, severity: String, lineOrSilo: String) {
+        val newAlert = SupplyAlert(
+            id = "ALT-${(104..999).random()}",
+            title = title,
+            description = description,
+            severity = severity,
+            affectedLineOrSilo = lineOrSilo
+        )
+        _supplyAlerts.value = listOf(newAlert) + _supplyAlerts.value
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.insertAuditLog(
+                AuditLogEntry(
+                    actorName = _currentUser.value?.fullName ?: "Simulation Engine",
+                    role = "IOT_TELEMETRY",
+                    actionType = "TELEMETRY_ANOMALY_TRIGGERED",
+                    details = "Simulated automated sensor anomaly: $title ($lineOrSilo)",
+                    severity = severity
+                )
+            )
         }
     }
 

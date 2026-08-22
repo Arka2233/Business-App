@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.model.EnterpriseBankingDetails
 import com.example.data.model.SalesInvoice
 import com.example.ui.theme.DangerCrimson
 import com.example.ui.theme.FactoryEmerald
@@ -133,6 +134,7 @@ fun PaymentGatewayDialog(
     initialCustomerPhone: String = "+91 98321 00412",
     initialCustomerGstin: String = "19AABCK9902J1ZX",
     initialDeliveryAddress: String = "Site Pier 142, Metro Line 6 Extension, Sector V, Salt Lake, Kolkata",
+    bankingDetails: EnterpriseBankingDetails? = null,
     onDismiss: () -> Unit,
     onPaymentConfirmed: (
         method: String,
@@ -147,6 +149,7 @@ fun PaymentGatewayDialog(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
+    val bankInfo = bankingDetails ?: EnterpriseBankingDetails()
 
     var selectedTab by remember { mutableStateOf(PaymentCategory.UPI_QR) }
     var customerName by remember { mutableStateOf(initialCustomerName) }
@@ -548,14 +551,14 @@ fun PaymentGatewayDialog(
                                                             .clip(RoundedCornerShape(6.dp))
                                                             .background(Slate900)
                                                             .clickable {
-                                                                clipboardManager.setText(AnnotatedString("karmakarenterprise@icici"))
-                                                                Toast.makeText(context, "UPI ID copied: karmakarenterprise@icici", Toast.LENGTH_SHORT).show()
+                                                                clipboardManager.setText(AnnotatedString(bankInfo.upiId))
+                                                                Toast.makeText(context, "UPI ID copied: ${bankInfo.upiId}", Toast.LENGTH_SHORT).show()
                                                             }
                                                             .padding(horizontal = 8.dp, vertical = 4.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                     ) {
-                                                        Text("UPI ID: karmakarenterprise@icici", color = PrecisionCyan, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                                                        Text("UPI ID: ${bankInfo.upiId}", color = PrecisionCyan, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                                                         Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = Slate400, modifier = Modifier.size(12.dp))
                                                     }
                                                 }
@@ -795,10 +798,10 @@ fun PaymentGatewayDialog(
                                                     .padding(10.dp),
                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
-                                                Text("Beneficiary: KARMAKAR ENTERPRISE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                                Text("Account No: 92102008472910 (Current Account)", color = PrecisionCyan, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace)
-                                                Text("IFSC Code: ICIC0001092", color = Slate400, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                                                Text("Bank: ICICI Bank, Kharagpur Industrial Zone", color = Slate400, fontSize = 11.sp)
+                                                Text("Beneficiary: ${bankInfo.beneficiaryName}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                Text("Account No: ${bankInfo.accountNumber} (${bankInfo.accountType})", color = PrecisionCyan, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace)
+                                                Text("IFSC Code: ${bankInfo.ifscCode}", color = Slate400, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                                                Text("Bank: ${bankInfo.bankName}, ${bankInfo.branchName}", color = Slate400, fontSize = 11.sp)
                                             }
 
                                             OutlinedTextField(

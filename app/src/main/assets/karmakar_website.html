@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Karmakar Enterprise • High-Precision Industrial Pipe Manufacturers</title>
+  <style>
+    :root {
+      --bg: #030712;
+      --card-bg: #0f172a;
+      --card-border: #1e293b;
+      --orange: #f97316;
+      --cyan: #0ea5e9;
+      --emerald: #10b981;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); line-height: 1.6; }
+    header { background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(10px); border-bottom: 1px solid var(--card-border); padding: 1rem 2rem; position: sticky; top: 0; z-index: 50; display: flex; justify-content: space-between; align-items: center; }
+    .brand { display: flex; align-items: center; gap: 0.75rem; }
+    .logo-badge { background: var(--orange); color: #000; font-weight: 900; padding: 0.4rem 0.75rem; border-radius: 8px; font-size: 1.1rem; }
+    .brand-text h1 { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.5px; }
+    .brand-text p { font-size: 0.75rem; color: var(--cyan); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+    .nav-links { display: flex; gap: 1.5rem; align-items: center; }
+    .nav-links a { color: var(--text-muted); text-decoration: none; font-size: 0.9rem; font-weight: 500; transition: color 0.2s; }
+    .nav-links a:hover { color: var(--text); }
+    .btn-primary { background: var(--orange); color: #fff; border: none; padding: 0.6rem 1.2rem; border-radius: 8px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 0.5rem; }
+    .hero { padding: 4rem 2rem; text-align: center; max-width: 900px; margin: 0 auto; }
+    .badge { display: inline-block; background: rgba(14, 165, 233, 0.15); color: var(--cyan); border: 1px solid rgba(14, 165, 233, 0.3); padding: 0.3rem 0.8rem; border-radius: 20px; font-size: 0.8rem; font-weight: 700; margin-bottom: 1rem; }
+    .hero h2 { font-size: 2.8rem; font-weight: 900; line-height: 1.15; margin-bottom: 1rem; }
+    .hero h2 span { color: var(--orange); }
+    .hero p { font-size: 1.1rem; color: var(--text-muted); margin-bottom: 2rem; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; max-width: 1100px; margin: 0 auto 3rem auto; padding: 0 1rem; }
+    .metric-card { background: var(--card-bg); border: 1px solid var(--card-border); padding: 1.5rem; border-radius: 12px; text-align: center; }
+    .metric-val { font-size: 2rem; font-weight: 800; color: var(--cyan); }
+    .metric-label { font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600; margin-top: 0.25rem; }
+    .catalog { max-width: 1100px; margin: 0 auto 4rem auto; padding: 0 1rem; }
+    .catalog-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 1.5rem; }
+    .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem; }
+    .pipe-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between; transition: transform 0.2s, border-color 0.2s; }
+    .pipe-card:hover { transform: translateY(-4px); border-color: var(--orange); }
+    .pipe-tag { font-size: 0.75rem; color: var(--orange); font-weight: 700; text-transform: uppercase; }
+    .pipe-name { font-size: 1.15rem; font-weight: 700; margin: 0.25rem 0 0.5rem 0; }
+    .pipe-specs { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem; }
+    .pipe-price { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--card-border); padding-top: 0.75rem; }
+    .price-num { font-size: 1.2rem; font-weight: 800; color: var(--emerald); }
+    .banking-box { background: #0b1329; border: 1px solid #1d4ed8; border-radius: 12px; padding: 1.5rem; max-width: 1100px; margin: 0 auto 4rem auto; }
+    .banking-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .banking-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; font-size: 0.9rem; }
+    .bank-item strong { display: block; color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; }
+    .bank-item span { color: var(--cyan); font-family: monospace; font-size: 1rem; font-weight: 600; }
+    footer { border-top: 1px solid var(--card-border); padding: 2rem; text-align: center; color: var(--text-muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo-badge">KE</div>
+      <div class="brand-text">
+        <h1>KARMAKAR ENTERPRISE</h1>
+        <p>Industrial Pipe Manufacturers • WB Plant NH-6</p>
+      </div>
+    </div>
+    <div class="nav-links">
+      <a href="#catalog">Pipe Catalog</a>
+      <a href="#banking">Treasury & Remittance</a>
+      <a href="#specifications">Standards (IS 4984)</a>
+      <a href="#contact" class="btn-primary">Order Wholesale</a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="badge">ISO 9001:2015 & BIS IS 4984 / IS 15778 CERTIFIED</div>
+    <h2>Engineered for <span>50+ Years</span> of Uninterrupted Industrial Pressure</h2>
+    <p>Manufacturer and bulk supplier of HDPE PE-100, High-Pressure CPVC, UPVC SWR, and Double-Wall Corrugated drainage pipes. Direct plant dispatch across West Bengal and Eastern India infrastructure projects.</p>
+    <a href="#catalog" class="btn-primary" style="font-size: 1rem; padding: 0.8rem 1.6rem;">Explore 22+ Industrial SKUs & Rates</a>
+  </section>
+
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <div class="metric-val">100%</div>
+      <div class="metric-label">Virgin PE-100 / Reliance Resin</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-val">4 Hubs</div>
+      <div class="metric-label">Kharagpur, Kolkata, Durgapur, Siliguri</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-val">PN 16</div>
+      <div class="metric-label">Up to 16 Bar Pressure Endurance</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-val">Instant UPI</div>
+      <div class="metric-label">Direct Verified Settlement</div>
+    </div>
+  </div>
+
+  <section class="catalog" id="catalog">
+    <div class="catalog-header">
+      <div>
+        <h3 style="font-size: 1.5rem; font-weight: 800;">Featured Pipe Products</h3>
+        <p style="color: var(--text-muted); font-size: 0.9rem;">Real-time synchronized rates for civil contractors and project engineers.</p>
+      </div>
+    </div>
+
+    <div class="catalog-grid">
+      <div class="pipe-card">
+        <div class="pipe-tag">HDPE Industrial • IS 4984</div>
+        <div class="pipe-name">HDPE Pipe 110mm PE-100 PN16</div>
+        <div class="pipe-specs">High-density polyethylene for potable water & industrial mains. Standard coil / 6m lengths.</div>
+        <div class="pipe-price">
+          <div><span class="price-num">₹ 420.00</span> / meter</div>
+          <button class="btn-primary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;" onclick="alert('Order request initiated! Call dispatch: +91 98321 00412')">Order Now</button>
+        </div>
+      </div>
+
+      <div class="pipe-card">
+        <div class="pipe-tag">CPVC Plumbing • SDR 11</div>
+        <div class="pipe-name">CPVC Pipe 1-Inch Class 1</div>
+        <div class="pipe-specs">Hot & cold water distribution up to 93°C. Chlorinated polyvinyl chloride.</div>
+        <div class="pipe-price">
+          <div><span class="price-num">₹ 145.00</span> / meter</div>
+          <button class="btn-primary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;" onclick="alert('Order request initiated! Call dispatch: +91 98321 00412')">Order Now</button>
+        </div>
+      </div>
+
+      <div class="pipe-card">
+        <div class="pipe-tag">UPVC SWR • Type B Ringfit</div>
+        <div class="pipe-name">UPVC SWR Pipe 110mm Type B</div>
+        <div class="pipe-specs">Soil, Waste, and Rainwater plumbing systems for residential & commercial complexes.</div>
+        <div class="pipe-price">
+          <div><span class="price-num">₹ 180.00</span> / meter</div>
+          <button class="btn-primary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;" onclick="alert('Order request initiated! Call dispatch: +91 98321 00412')">Order Now</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="banking-box" id="banking">
+    <div class="banking-header">
+      <div>
+        <h4 style="color: var(--cyan); font-size: 0.8rem; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Corporate Treasury & Official Settlement Details</h4>
+        <h3 style="font-size: 1.3rem; font-weight: 800;">Official Remittance Gateway</h3>
+      </div>
+      <span style="background: var(--emerald); color: #000; font-size: 0.75rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 4px;">VERIFIED GSTIN</span>
+    </div>
+    <div class="banking-grid">
+      <div class="bank-item">
+        <strong>Beneficiary Name</strong>
+        <span style="color: #fff;">KARMAKAR ENTERPRISE</span>
+      </div>
+      <div class="bank-item">
+        <strong>Primary Settlement Bank</strong>
+        <span style="color: #fff;">ICICI Bank (Current Account)</span>
+      </div>
+      <div class="bank-item">
+        <strong>Account Number</strong>
+        <span>92102008472910</span>
+      </div>
+      <div class="bank-item">
+        <strong>IFSC Code</strong>
+        <span>ICIC0001092</span>
+      </div>
+      <div class="bank-item">
+        <strong>Enterprise UPI ID</strong>
+        <span>karmakarenterprise@icici</span>
+      </div>
+      <div class="bank-item">
+        <strong>GSTIN / Tax ID</strong>
+        <span>19AABCK9902J1ZX</span>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p><strong>KARMAKAR ENTERPRISE</strong> • Industrial Pipe Manufacturing Plant, NH-6 Kharagpur Industrial Zone, Paschim Medinipur, WB</p>
+    <p style="margin-top: 0.5rem;">Corporate Email: billing@karmakarpipes.com | Hotline: +91 98321 00412 | ISO 9001:2015 Registered</p>
+  </footer>
+</body>
+</html>

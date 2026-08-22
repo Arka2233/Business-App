@@ -106,6 +106,7 @@ fun CustomerStoreScreen(
     val invoices by viewModel.invoices.collectAsState()
     val cart by viewModel.customerCart.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
+    val bankingDetails by viewModel.enterpriseBankingDetails.collectAsState()
 
     var activeClientTab by remember { mutableStateOf(ClientPageTab.STORE) }
     var searchQuery by remember { mutableStateOf("") }
@@ -577,6 +578,7 @@ fun CustomerStoreScreen(
             initialCustomerPhone = "+91 98321 00412",
             initialCustomerGstin = "19AABCK9902J1ZX",
             initialDeliveryAddress = "Site Pier 142, Metro Line 6 Extension, Sector V, Salt Lake, Kolkata",
+            bankingDetails = bankingDetails,
             onDismiss = { directBuyProduct = null },
             onPaymentConfirmed = { method, txnRef, name, email, phone, gstin, address ->
                 viewModel.processDirectBuyNow(
@@ -613,6 +615,7 @@ fun CustomerStoreScreen(
             initialCustomerPhone = "+91 98321 00412",
             initialCustomerGstin = "19AABCK9902J1ZX",
             initialDeliveryAddress = "Site Pier 142, Metro Line 6 Extension, Sector V, Salt Lake, Kolkata",
+            bankingDetails = bankingDetails,
             onDismiss = { showCartPaymentModal = false },
             onPaymentConfirmed = { method, txnRef, name, email, phone, gstin, address ->
                 viewModel.placeCustomerOrder(

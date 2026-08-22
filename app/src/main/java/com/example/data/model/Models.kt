@@ -215,3 +215,28 @@ data class ThirdPartyApiStatus(
     val pendingRecordsCount: Int,
     val latencyMs: Int
 )
+
+data class EnterpriseBankingDetails(
+    val companyName: String = "Karmakar Enterprise Private Limited",
+    val primaryBankName: String = "ICICI Bank Industrial & Commercial Banking",
+    val primaryAccountHolder: String = "KARMAKAR ENTERPRISE PVT LTD",
+    val primaryAccountNumber: String = "004205018924",
+    val primaryIfscCode: String = "ICIC0000042",
+    val primaryBranchName: String = "Kharagpur Main Commercial Branch",
+    val primaryAccountType: String = "Corporate Current Account",
+    val upiId: String = "karmakar.enterprise@icici",
+    val corporatePan: String = "AABCK9902J",
+    val gstin: String = "19AABCK9902J1ZX",
+    val merchantGatewayId: String = "MID-KARM-CORP-9921",
+    val isPennyDropVerified: Boolean = true,
+    val lastVerifiedUtr: String = "UTR-NPCI-2026-9918234",
+    // Future Transition Account
+    val futureBankName: String = "State Bank of India (Industrial Corporate)",
+    val futureAccountNumber: String = "389201948201",
+    val futureIfscCode: String = "SBIN0001234",
+    val futureBranchName: String = "Kolkata Commercial Head Branch",
+    val futureScheduledCutoverDate: String = "15 Sep 2026",
+    val isFutureAccountActive: Boolean = false,
+    val isFuturePennyDropVerified: Boolean = false
+)
+
