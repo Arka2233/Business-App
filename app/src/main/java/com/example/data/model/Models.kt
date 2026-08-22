@@ -1,0 +1,217 @@
+package com.example.data.model
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+enum class UserRole(val displayName: String, val badgeColorHex: Long) {
+    ADMIN("Administrator / CEO", 0xFFEF4444),
+    FACTORY_MANAGER("Plant & Production Manager", 0xFFF97316),
+    SALES_STAFF("Sales & POS Executive", 0xFF0EA5E9),
+    PLANT_ENGINEER("Extrusion Engineer", 0xFF10B981),
+    EMPLOYEE("Plant Employee / Self-Service", 0xFF8B5CF6),
+    CUSTOMER("Client & B2B Contractor", 0xFFF59E0B)
+}
+
+enum class Permission(val code: String, val title: String, val description: String) {
+    VIEW_DASHBOARD("view_dashboard", "View Executive & Production Dashboards", "Access real-time factory throughput, revenue, and KPI metrics"),
+    MANAGE_PRODUCTS("manage_products", "Update Product Prices & Add SKUs", "Modify catalog prices, pipe dimensions, and standards"),
+    MANAGE_STOCK("manage_stock", "Adjust Multi-Branch Stock", "Transfer and balance stock between 4 regional hubs"),
+    MANAGE_BATCHES("manage_batches", "Create & Control Extrusion Batches", "Commission batches, pause lines, and log scrap"),
+    OPERATE_POS("operate_pos", "Execute POS Counter Orders & Invoicing", "Fast billing, automatic GST calculation, and cash handover"),
+    VIEW_FINANCIALS("view_financials", "View Revenue, Margins & Profit Metrics", "Inspect company EBITDA, gross margin, and ledger"),
+    EXPORT_PDF("export_pdf", "Generate & Download Official PDF Reports", "Export formatted tax invoices and production summaries"),
+    VIEW_EMPLOYEE_PORTAL("view_employee_portal", "Access Salary Slips & Benefits", "Inspect pay slips, shift rosters, and insurance"),
+    MANAGE_USERS("manage_users", "Configure Role-Based Access Control", "Modify role permissions and user matrix"),
+    CUSTOMER_PURCHASE("customer_purchase", "Seamless In-App Order & Delivery Track", "Order pipe consignments and view live GPS fleet")
+}
+
+data class User(
+    val id: String,
+    val username: String,
+    val fullName: String,
+    val email: String,
+    val role: UserRole,
+    val branch: String,
+    val permissions: List<Permission>
+)
+
+@Entity(tableName = "products")
+data class PipeProduct(
+    @PrimaryKey val id: String,
+    val sku: String,
+    val name: String,
+    val category: String, // CPVC, HDPE, UPVC, PPR, Corrugated, GI Conduit
+    val diameterMm: Int, // e.g. 20, 25, 50, 110, 160, 250, 315, 400
+    val pressureClass: String, // PN6, PN10, PN16, PN25, SDR 11, SDR 17
+    val standardCode: String, // IS 4984:2016, ASTM D1785, IS 12818
+    val wallThicknessMm: Double,
+    val pricePerMeter: Double,
+    val standardLengthMeters: Double, // standard pipe piece (3m or 6m)
+    val stockKharagpurMain: Int,
+    val stockKolkataHub: Int,
+    val stockDurgapurWarehouse: Int,
+    val stockSiliguriDepot: Int,
+    val reorderThreshold: Int,
+    val rawResinBlend: String, // e.g., "K-67 Suspension PVC Resin + Impact Modifiers"
+    val description: String
+) {
+    val totalStock: Int
+        get() = stockKharagpurMain + stockKolkataHub + stockDurgapurWarehouse + stockSiliguriDepot
+
+    fun getStockForBranch(branch: String): Int = when (branch) {
+        "Kharagpur Main Extrusion Plant" -> stockKharagpurMain
+        "Kolkata North Distribution Hub" -> stockKolkataHub
+        "Durgapur Industrial Warehouse" -> stockDurgapurWarehouse
+        "Siliguri & North-East Depot" -> stockSiliguriDepot
+        else -> totalStock
+    }
+}
+
+@Entity(tableName = "extrusion_batches")
+data class ExtrusionBatch(
+    @PrimaryKey val batchId: String,
+    val lineId: String, // Extruder Line 1 to 4
+    val productId: String,
+    val productName: String,
+    val targetMeters: Double,
+    val producedMeters: Double,
+    val scrapKg: Double,
+    val meltTempCelsius: Double,
+    val extrusionSpeedMPerMin: Double,
+    val status: String, // "RUNNING", "PAUSED", "QA_INSPECTION", "COMPLETED", "DEFECTIVE"
+    val hydroPressureBar: Double,
+    val wallThicknessSampleMm: Double,
+    val operatorName: String,
+    val shift: String, // "Shift A (Morning)", "Shift B (Evening)", "Shift C (Night)"
+    val timestamp: Long = System.currentTimeMillis(),
+    val notes: String = ""
+)
+
+@Entity(tableName = "orders")
+data class CustomerOrder(
+    @PrimaryKey val orderId: String,
+    val customerName: String,
+    val customerPhone: String,
+    val customerEmail: String,
+    val branchDispatchedFrom: String,
+    val itemsSummary: String,
+    val totalMeters: Double,
+    val subtotal: Double,
+    val taxAmountGst: Double,
+    val freightCharges: Double,
+    val totalAmount: Double,
+    val paymentMethod: String, // "UPI / Instant Pay", "Corporate NEFT / RTGS", "Company Credit Line (30 Days)", "Cash on Delivery"
+    val paymentStatus: String, // "PAID_VERIFIED", "PENDING_CREDIT", "PROCESSING"
+    val orderStatus: String, // "ORDER_CONFIRMED", "EXTRUSION_STAGED", "LOADED_TRUCK", "IN_TRANSIT", "DELIVERED"
+    val timestamp: Long = System.currentTimeMillis(),
+    val vehicleNumber: String = "WB-33-E-8902",
+    val driverName: String = "S. Mukherjee",
+    val driverPhone: String = "+91 98321 44021",
+    val deliveryDestination: String = "Kolkata Metro Rail Site, Sector V, Salt Lake",
+    val etaMinutes: Int = 38,
+    val currentLat: Double = 22.5802,
+    val currentLng: Double = 88.4231
+)
+
+@Entity(tableName = "invoices")
+data class SalesInvoice(
+    @PrimaryKey val invoiceNumber: String,
+    val orderId: String,
+    val customerName: String,
+    val customerGstin: String,
+    val billingAddress: String,
+    val branchName: String,
+    val itemsJson: String, // Serialized list of items
+    val subtotal: Double,
+    val cgstAmount: Double,
+    val sgstAmount: Double,
+    val igstAmount: Double,
+    val totalTaxAmount: Double,
+    val freightAmount: Double,
+    val grandTotal: Double,
+    val paymentMode: String,
+    val issuedBy: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val qrVerificationCode: String
+)
+
+@Entity(tableName = "salary_slips")
+data class SalarySlip(
+    @PrimaryKey val slipId: String,
+    val employeeId: String,
+    val employeeName: String,
+    val designation: String,
+    val department: String,
+    val monthYear: String,
+    val workingDays: Int,
+    val overtimeHours: Double,
+    val basicPay: Double,
+    val dearnessAllowance: Double,
+    val hra: Double,
+    val overtimeBonus: Double,
+    val pfDeduction: Double,
+    val esiDeduction: Double,
+    val professionalTax: Double,
+    val netSalaryPayable: Double,
+    val bankAccountMasked: String = "SBI - ****-****-6789",
+    val paymentDate: String = "01 Aug 2026",
+    val slipStatus: String = "DISBURSED"
+) {
+    val grossSalary: Double
+        get() = basicPay + dearnessAllowance + hra + overtimeBonus
+
+    val totalDeductions: Double
+        get() = pfDeduction + esiDeduction + professionalTax
+}
+
+@Entity(tableName = "audit_logs")
+data class AuditLogEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestamp: Long = System.currentTimeMillis(),
+    val actorName: String,
+    val role: String,
+    val actionType: String,
+    val details: String,
+    val severity: String = "INFO" // "INFO", "WARNING", "CRITICAL"
+)
+
+data class CartItem(
+    val product: PipeProduct,
+    val quantityPieces: Int,
+    val customLengthMeters: Double
+) {
+    val totalMeters: Double
+        get() = quantityPieces * customLengthMeters
+
+    val itemTotal: Double
+        get() = totalMeters * product.pricePerMeter
+}
+
+data class BottleneckStage(
+    val stageName: String,
+    val currentThroughputMPerHour: Double,
+    val nominalCapacityMPerHour: Double,
+    val utilizationPercent: Int,
+    val status: String, // "OPTIMAL", "CONGESTED", "BOTTLENECK", "MAINTENANCE"
+    val activeOperator: String,
+    val cycleTimeSeconds: Double
+)
+
+data class SupplyAlert(
+    val id: String,
+    val title: String,
+    val description: String,
+    val severity: String, // "CRITICAL", "WARNING", "INFO"
+    val affectedLineOrSilo: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val isActionRequired: Boolean = true
+)
+
+data class ThirdPartyApiStatus(
+    val serviceName: String,
+    val protocol: String,
+    val status: String, // "CONNECTED", "SYNCING", "OFFLINE"
+    val lastSyncTime: String,
+    val pendingRecordsCount: Int,
+    val latencyMs: Int
+)

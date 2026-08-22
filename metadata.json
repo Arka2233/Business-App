@@ -1,0 +1,6 @@
+{
+  "name": "Karmakar Enterprise",
+  "description": "Enterprise Pipe Manufacturing ERP, POS, Multi-Branch Inventory & Real-Time Delivery Tracking System",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
